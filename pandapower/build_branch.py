@@ -790,7 +790,7 @@ def _calc_tap_from_dataframe(
                     )
                     # a copy, because ratio is inverted in place below for tap changers at the star point
                     ratio = table_values["voltage_ratio"].to_numpy(dtype=np.float64, copy=True)
-                    shift = direction * table_values["angle_deg"].to_numpy(dtype=np.float64)
+                    shift: NDArray = direction * table_values["angle_deg"].to_numpy(dtype=np.float64)
 
                     if isinstance(trafo_df, dict):
                         # Invert ratio and shift if tap_at_star_point is true
