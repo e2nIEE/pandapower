@@ -668,8 +668,8 @@ def report_contingency_results(
     Print log messages for elements with violations of limits
 
     The limits are applied as in :func:`check_elements_within_limits`: only elements with extracted constraints are
-    reported, matched to the contingency results by their index, and temperatures are compared with the temperature
-    limits, not with the loading limits.
+    reported, matched to the contingency results by their index, and temperatures are compared with the maximum
+    temperature limits, not with the loading limits.
 
     Parameters:
         element_limits:
@@ -687,7 +687,9 @@ def report_contingency_results(
             if var == "index" or "cause" in var:
                 continue
             if "temperature" in var:
-                max_key, min_key = "max_temperature_degree_celsius", "min_temperature_degree_celsius"
+                # as in check_elements_within_limits, temperatures only have an upper limit: the
+                # min_temperature_degree_celsius of get_element_limits is the negated maximum
+                max_key, min_key = "max_temperature_degree_celsius", None
             elif var.startswith(("max_", "min_")):  # extreme values of the N-1 cases
                 max_key, min_key = "max_limit_nminus1", "min_limit_nminus1"
             else:

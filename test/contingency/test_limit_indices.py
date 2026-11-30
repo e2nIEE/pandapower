@@ -239,3 +239,19 @@ def test_report_temperature_limits(caplog, element, limits, expected):
     assert _reported_violations(caplog, {element: limits}, {element: results}) == expected
     # the report shows the violations for which the check fails
     assert check_elements_within_limits({element: limits}, {element: results}, nminus1=True) == (not expected)
+
+
+def test_report_no_lower_temperature_limit(caplog):
+    # get_element_limits sets min_temperature_degree_celsius to the negated maximum, but the check only bounds
+    # temperatures from above, so -25 °C with a 20 °C maximum is not a violation
+    limits = {"line": _branch_limits(temperature=20.0)}
+    results = {
+        "line": {
+            "index": np.array([5]),
+            "temperature_degree_celsius": np.array([-25.0]),
+            "max_temperature_degree_celsius": np.array([-20.0]),
+            "min_temperature_degree_celsius": np.array([-30.0]),
+        }
+    }
+    assert check_elements_within_limits(limits, results, nminus1=True)
+    assert _reported_violations(caplog, limits, results) == []
