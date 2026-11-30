@@ -680,6 +680,34 @@ def test_trafo3w_tap(tap_pos, tap_side, tap_step_degree):
             ), f"failed for bus {index=}, {variable}, value {net.res_bus.at[index, variable]}"
 
 
+@pytest.mark.parametrize("tap_pos", (-1, 2))
+@pytest.mark.parametrize("tap_side", ("hv", "mv", "lv"))
+def test_trafo3w_tap_step_degree_nan(tap_pos, tap_side):
+    # a "Ratio" tap changer without tap_step_degree (NaN, the default of create_transformer3w_from_parameters) is an
+    # in-phase tap changer, at the terminals and at the star point (#3368)
+    results = pd.read_csv(
+        os.path.join(test_path, "test_files", "test_results_files", "trafo_3w_tap_results.csv"),
+        sep=";",
+        decimal=",",
+    )
+    expected = results.query("tap_side == @tap_side & tap_pos == @tap_pos & tap_step_degree == 0 & element == 'bus'")
+
+    net = from_json(os.path.join(test_path, "test_files", "test_trafo3w_tap.json"))
+    net.trafo3w.loc[0, "tap_at_star_point"] = False
+    net.trafo3w.loc[1, "tap_at_star_point"] = True
+    net.trafo3w.loc[[0, 1], "tap_side"] = tap_side
+    net.trafo3w.loc[[0, 1], "tap_pos"] = tap_pos
+    net.trafo3w.loc[[0, 1], "tap_step_degree"] = np.nan
+    runpp(net)
+
+    for index in range(8):
+        for variable, tol in zip(("vm_pu", "va_degree"), (1e-6, 1e-3)):
+            expected_value = expected.query("index == @index & variable == @variable").value.item()
+            assert np.isclose(net.res_bus.at[index, variable], expected_value, rtol=0, atol=tol), (
+                f"failed for bus {index=}, {variable}, value {net.res_bus.at[index, variable]}, expected {expected_value}"
+            )
+
+
 @pytest.mark.parametrize("tap_pos", (2, 5))
 @pytest.mark.parametrize("tap_side", ("hv", "mv", "lv"))
 @pytest.mark.parametrize("tap_step_degree", (0, 15, 30))
