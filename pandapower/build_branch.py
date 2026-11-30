@@ -1877,8 +1877,10 @@ def _calculate_3w_tap_changers(net: pandapowerNet, t2, sides):
     at_star_point = net.trafo3w.tap_at_star_point.values
     any_at_star_point = at_star_point.any()
     ideal_tap: npt.NDArray = np.zeros(nr_trafos, dtype=bool)
+    ratio_tap: npt.NDArray = np.zeros(nr_trafos, dtype=bool)
     if "tap_changer_type" in net.trafo3w:
         ideal_tap = net.trafo3w.tap_changer_type.eq("Ideal").fillna(False).to_numpy(dtype=bool)
+        ratio_tap = net.trafo3w.tap_changer_type.eq("Ratio").fillna(False).to_numpy(dtype=bool)
     for side in sides:
         add_column_to_df(net, "trafo3w", "tap_side")
         tap_mask = (net.trafo3w.tap_side.fillna("") == side).to_numpy()
@@ -1899,6 +1901,9 @@ def _calculate_3w_tap_changers(net: pandapowerNet, t2, sides):
             tap_arrays["tap_step_degree"][side][ideal_star_point] *= -1
 
             complex_star_point = mask_star_point & ~ideal_tap
+            # a "Ratio" tap changer without tap_step_degree is an in-phase tap changer, as at the terminals
+            ratio_without_degree = complex_star_point & ratio_tap & np.isnan(tap_arrays["tap_step_degree"][side])
+            tap_arrays["tap_step_degree"][side][ratio_without_degree] = 0.0
             t = tap_arrays["tap_step_percent"][side][complex_star_point] * np.exp(
                 1j * np.deg2rad(tap_arrays["tap_step_degree"][side][complex_star_point])
             )
