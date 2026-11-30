@@ -761,7 +761,9 @@ def _calc_tap_from_dataframe(
         tap_changer_type = get_trafo_values(trafo_df, f"tap{t}_changer_type", na_replacement="")
         if tap_changer_type is not None:
             # tap_changer_type is only in dataframe starting from pp Version 3.0, older version use different logic
-            if f"tap{t}_dependency_table" in trafo_df:
+            # only the first tap changer can take its values from trafo_characteristic_table, there is no
+            # tap2_dependency_table, so the second tap changer always uses its tap changer type
+            if not t and "tap_dependency_table" in trafo_df:
                 tap_dependency_table = get_trafo_values(trafo_df, "tap_dependency_table", na_replacement=False).astype(
                     bool
                 )
@@ -778,25 +780,17 @@ def _calc_tap_from_dataframe(
                     )
                 for side, vn, direction in [("hv", vnh, 1), ("lv", vnl, -1)]:
                     mask = tap_table & (side == tap_side)
-                    filter_df = pd.DataFrame(
-                        {"id_characteristic": id_characteristic_table, "step": tap_pos, "mask": mask}
+                    if not mask.any():
+                        continue
+                    table_values = _get_trafo_characteristic_table_values(
+                        net.trafo_characteristic_table,
+                        id_characteristic_table[mask],
+                        tap_pos[mask],
+                        ["voltage_ratio", "angle_deg"],
                     )
-
-                    filtered_df = net.trafo_characteristic_table.merge(
-                        filter_df[filter_df["mask"]], on=["id_characteristic", "step"]
-                    )
-
-                    cleaned_id_characteristic = id_characteristic_table[~pd.isna(id_characteristic_table) & mask]
-
-                    voltage_mapping = dict(zip(filtered_df["id_characteristic"], filtered_df["voltage_ratio"]))
-                    shift_mapping = dict(zip(filtered_df["id_characteristic"], filtered_df["angle_deg"]))
-
-                    if direction == 1:
-                        ratio = [voltage_mapping.get(id_val, 1) for id_val in cleaned_id_characteristic]
-                        shift = [shift_mapping.get(id_val, 1) for id_val in cleaned_id_characteristic]
-                    else:
-                        ratio = [voltage_mapping.get(id_val, 1) for id_val in cleaned_id_characteristic]
-                        shift = [-shift_mapping.get(id_val, 1) for id_val in cleaned_id_characteristic]
+                    # a copy, because ratio is inverted in place below for tap changers at the star point
+                    ratio = table_values["voltage_ratio"].to_numpy(dtype=np.float64, copy=True)
+                    shift = direction * table_values["angle_deg"].to_numpy(dtype=np.float64)
 
                     if isinstance(trafo_df, dict):
                         # Invert ratio and shift if tap_at_star_point is true
@@ -1021,35 +1015,71 @@ def _get_vk_values_from_table(
         raise UserWarning("tap_dependent_impedance has NaN values, but must be of type bool and set to True or False")
     tap_pos = get_trafo_values(trafo_df, "tap_pos", raise_on_missing=True)
 
+    mask = tap_dependency_table.astype(bool)
+    if any(mask):
+        id_characteristic_table = get_trafo_values(trafo_df, "id_characteristic_table")
+        if np.any(mask & pd.isna(id_characteristic_table)):
+            raise UserWarning(
+                "Trafo with tap_dependency_table True and id_characteristic_table NA detected.\n"
+                "Please set an id_characteristic_table or set tap_dependency_table to False."
+            )
+        table_values = _get_trafo_characteristic_table_values(
+            trafo_characteristic_table, id_characteristic_table[mask], tap_pos[mask], list(vk_variables)
+        )
+
     vals: tuple[str, ...] = ()
 
-    for _, vk_var in enumerate(vk_variables):
+    for vk_var in vk_variables:
         vk_value = get_trafo_values(trafo_df, vk_var).copy()
-        if any(tap_dependency_table):
-            id_characteristic_table = get_trafo_values(trafo_df, "id_characteristic_table")
-            if np.any(tap_dependency_table & pd.isna(id_characteristic_table)):
-                raise UserWarning(
-                    "Trafo with tap_dependency_table True and id_characteristic_table NA detected.\n"
-                    "Please set an id_characteristic_table or set tap_dependency_table to False."
-                )
-            mask = tap_dependency_table
-            filter_df = pd.DataFrame({"id_characteristic": id_characteristic_table, "step": tap_pos, "mask": mask})
-
-            filtered_df = trafo_characteristic_table.merge(
-                filter_df[filter_df["mask"]], on=["id_characteristic", "step"]
-            )
-            cleaned_id_characteristic = id_characteristic_table[(~pd.isna(id_characteristic_table)) & mask]
-
-            vk_mapping = dict(zip(filtered_df["id_characteristic"], filtered_df[vk_var]))
-            vk_new = [vk_mapping.get(id_val, 1) for id_val in cleaned_id_characteristic]
-
-            vk_value[mask] = vk_new
-
-            vals += (vk_value,)
-        else:
-            vals += (vk_value,)
+        if any(mask):
+            vk_value[mask] = table_values[vk_var].to_numpy()
+        vals += (vk_value,)
 
     return vals
+
+
+def _get_trafo_characteristic_table_values(
+    trafo_characteristic_table: pd.DataFrame, id_characteristic: ArrayLike, step: ArrayLike, columns: list[str]
+) -> pd.DataFrame:
+    """
+    Get the rows of the trafo characteristic table that match the pairs of id_characteristic and step.
+
+    Parameters:
+        trafo_characteristic_table: the trafo characteristic table
+        id_characteristic: id_characteristic_table of each trafo
+        step: tap position of each trafo
+        columns: the columns to return
+
+    Returns:
+        the values of the columns, one row for each trafo, in the order of the trafos
+
+    Raises:
+        UserWarning: if a trafo has no row for its id_characteristic and step in the trafo characteristic table
+    """
+    key_columns = ["id_characteristic", "step"]
+    # the step is merged as a float, like tap_pos, so that a fractional tap position is a missing row and not a dtype
+    # warning
+    step = np.asarray(step, dtype=np.float64)
+    keys = pd.DataFrame({"id_characteristic": id_characteristic, "step": step, "trafo": np.arange(len(step))})
+    table = trafo_characteristic_table
+    # create_trafo_characteristic keeps id_characteristic and step in the index
+    index_keys = [key for key in key_columns if key in table.index.names]
+    if index_keys:
+        table = table.reset_index(level=index_keys)
+    # only the key and value columns, so that no other column of the table can clash with the columns trafo and row
+    table = table[key_columns + columns].assign(step=table["step"].astype(np.float64), row=np.arange(len(table)))
+    values = table.merge(keys, on=key_columns).sort_values(["trafo", "row"])
+    # if a pair of id_characteristic and step has several rows, the last one is used
+    values = values.drop_duplicates("trafo", keep="last")
+    if len(values) < len(keys):
+        missing_keys = keys[~keys["trafo"].isin(values["trafo"])].drop_duplicates(key_columns)
+        raise UserWarning(
+            "Trafo with tap_dependency_table True and no row in trafo_characteristic_table for its "
+            "id_characteristic_table and tap position detected (id_characteristic, step): "
+            + ", ".join(f"({i}, {s})" for i, s in missing_keys[key_columns].itertuples(index=False))
+            + ".\nPlease add the rows to trafo_characteristic_table or set tap_dependency_table to False."
+        )
+    return values[columns]
 
 
 def _get_vk_values(trafo_df: pd.DataFrame, trafotype: Literal["2W", "3W"] = "2W") -> tuple[str, ...]:
