@@ -128,5 +128,23 @@ def test_iec60909_on_single_branch(tolerance, case, values):
     assert np.allclose(net.res_bus_sc.ikss_ka, values, atol=1e-3)
 
 
+def test_ith_uses_network_frequency():
+    # Ith and m depend on the network frequency, so a 60 Hz network must not get the 50 Hz values
+    net = pandapowerNet(name="test_ith_uses_network_frequency", f_hz=60.0)
+    (b1,) = create_buses(net, 1, vn_kv=20.0)
+    create_ext_grid(net, b1, s_sc_max_mva=100.0, rx_max=0.1)
+    calc_sc(net, case="max", ip=True, ith=True, tk_s=0.1)
+
+    # by hand: f = 60 Hz, tk = 0.1 s, R/X = 0.1; at the bus of the external grid ikss = s_sc / (sqrt(3) * vn)
+    ikss_ka = 100.0 / (np.sqrt(3) * 20.0)  # 2.88675 kA
+    kappa = 1.02 + 0.98 * np.exp(-3 * 0.1)  # 1.74600
+    m = (np.exp(4 * 60 * 0.1 * np.log(kappa - 1)) - 1) / (2 * 60 * 0.1 * np.log(kappa - 1))  # 0.28414
+    ith_ka = ikss_ka * np.sqrt(m + 1)  # 3.27126 kA (3.34202 kA with 50 Hz)
+
+    assert np.isclose(net.res_bus_sc.ikss_ka.at[b1], ikss_ka, rtol=1e-9)
+    assert np.isclose(net.res_bus_sc.ip_ka.at[b1], np.sqrt(2) * kappa * ikss_ka, rtol=1e-9)
+    assert np.isclose(net.res_bus_sc.ith_ka.at[b1], ith_ka, rtol=1e-9)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-xs"])

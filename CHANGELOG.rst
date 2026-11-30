@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] short-circuit calculation: the thermal equivalent short-circuit current ``ith_ka`` (bus and branch results) was calculated with a fixed frequency of 50 Hz. It now uses the network frequency ``net.f_hz``, as the peak current with ``kappa_method="C"`` already does. On 60 Hz networks ``ith_ka`` was too high, by up to about 3 % for short ``tk_s`` (#3337)
 - [FIXED] ``import pandapower`` raised ``NameError: name 'RegularPolygon' is not defined`` on Python 3.11 to 3.13 if the optional dependency matplotlib is not installed, as the return annotations of ``load_patches`` and ``xward_patches`` referred to matplotlib classes unquoted
 - [CHANGED] ``from_excel`` logs a warning when the geodata of a bus is not a geojson Point, as ``create_bus`` does for LineString ``coords`` (#2466)
 - [FIXED] cim2pp: ``from_cim`` with ``cgmes_version="3.0"`` failed with ``AttributeError: 'DataFrame' object has no attribute 'inService'`` for models with ACLineSegments or DCLineSegments, ``Equipment.inService`` of the lines is now read from the SSH profile (#3322)
