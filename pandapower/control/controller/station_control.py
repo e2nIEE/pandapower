@@ -88,11 +88,31 @@ class BinarySearchControl(Controller):
         Additional keyword arguments.
 
     """
-    def __init__(self, net, ctrl_in_service, output_element, output_variable, output_element_index,
-                 output_element_in_service, output_values_distribution, input_element, input_variable,
-                 input_element_index, set_point, control_modus:str=None, name="", input_inverted=None,
-                 tol=0.001, in_service=True, order=0, level=0, drop_same_existing_ctrl=False,
-                 matching_params=None, **kwargs):
+
+    def __init__(
+        self,
+        net,
+        ctrl_in_service,
+        output_element,
+        output_variable,
+        output_element_index,
+        output_element_in_service,
+        output_values_distribution,
+        input_element,
+        input_variable,
+        input_element_index,
+        set_point,
+        control_modus: str | None = None,
+        name="",
+        input_inverted=None,
+        tol=0.001,
+        in_service=True,
+        order=0,
+        level=0,
+        drop_same_existing_ctrl=False,
+        matching_params=None,
+        **kwargs,
+    ):
         super().__init__(net, in_service=in_service, order=order, level=level,
                          drop_same_existing_ctrl=drop_same_existing_ctrl,
                          matching_params=matching_params)
@@ -163,10 +183,16 @@ class BinarySearchControl(Controller):
         # normalize the values distribution:
         self._normalize_distribution_in_service(initial_pf_distribution=output_values_distribution)
 
-        self.output_adjustable = np.array([False if not distribution else service
-                                            for distribution, service in zip(np.atleast_1d(self.output_values_distribution),
-                                                np.atleast_1d(self.output_element_in_service))], dtype=bool)
-        ###finding correct control_modus, catching deprecated voltage_ctrl argument###
+        self.output_adjustable = np.array(
+            [
+                False if not distribution else service
+                for distribution, service in zip(
+                    np.atleast_1d(self.output_values_distribution), np.atleast_1d(self.output_element_in_service)
+                )
+            ],
+            dtype=bool,
+        )
+        # finding correct control_modus, catching deprecated voltage_ctrl argument
         if control_modus is None: #catching old attribute voltage_ctrl
             if hasattr(self, 'voltage_ctrl'):
                 control_modus = self.voltage_ctrl
@@ -185,12 +211,14 @@ class BinarySearchControl(Controller):
                          f" types 'Q_ctrl', 'V_ctrl', 'PF_ctrl' or 'tan(phi)_ctrl'\n")
         else:
             try:
-                self.control_modus = ControlModusEnum(control_modus)
+                self.control_modus = ControlModusEnum(control_modus)  # type: ignore[has-type]
             except ValueError:
-                logger.warning(f"Control_modus {control_modus} not recognized, using 'Q_ctrl' from available"
-                               f" types 'Q_ctrl', 'V_ctrl', 'PF_ctrl' or 'tan_phi_ctrl'\n")
-                self.control_modus = ControlModusEnum.q_ctrl
-        if self.control_modus == ControlModusEnum.PF_ctrl_cap: #-1 for capacitive, 1 for inductive systems
+                logger.warning(
+                    f"Control_modus {control_modus} not recognized, using 'Q_ctrl' from available"
+                    f" types 'Q_ctrl', 'V_ctrl', 'PF_ctrl' or 'tan_phi_ctrl'\n"
+                )
+                self.control_modus = ControlModusEnum.q_ctrl  # type: ignore[has-type]
+        if self.control_modus == ControlModusEnum.PF_ctrl_cap:  # type: ignore[has-type] #-1 for capacitive, 1 for inductive systems
             self.reactance= -1
         else:
             if control_modus == ControlModusEnum.PF_ctrl:
@@ -199,7 +227,7 @@ class BinarySearchControl(Controller):
                 self.control_modus = ControlModusEnum.PF_ctrl_ind
             self.reactance = 1
 
-        if self.control_modus in ControlModusEnum.pf_modes(): #checking cos(phi) limits
+        if self.control_modus in ControlModusEnum.pf_modes():  # type: ignore[has-type] # checking cos(phi) limits
             if abs(self.set_point) > 1:
                 raise UserWarning(f'Power Factor Controller {self.index}: Set point out of range ([-1,1]')
         ###adding input elements###
@@ -229,7 +257,7 @@ class BinarySearchControl(Controller):
                                                                               input_index,
                                                                               input_variable)
             ###get p variables for input elements for Phi controller
-            if self.control_modus in ControlModusEnum.pf_modes() or self.control_modus== ControlModusEnum.tan_phi_ctrl:
+            if self.control_modus in ControlModusEnum.pf_modes() or self.control_modus == ControlModusEnum.tan_phi_ctrl:  # type: ignore[has-type]
                 if isinstance(input_variable, list):
                     input_variable_p = input_variable[counter].replace('q', 'p').replace('var','w')
                     _, input_variable_temp_p = _detect_read_write_flag(net, self.input_element,input_index,
@@ -331,10 +359,13 @@ class BinarySearchControl(Controller):
                     f' at index {np.array(self.output_element_index)}'
                     f' will provide 100% of the reactive power in Controller {self.index}.\n')
             else:
+                in_service_mask = np.array(self.output_element_in_service, dtype=bool)
+                all_idx = np.atleast_1d(self.output_element_index)
+                active_idx = all_idx[in_service_mask].tolist()
                 logger.warning(
                     f'Reactive Power Distribution for one output element cannot be modified. The active '
-                    f'{self.output_element[np.array(self.output_element_in_service)]} at index '
-                    f'{self.output_element_index[np.array(self.output_element_in_service)]} will provide 100% of the'
+                    f'{self.output_element} at index '
+                    f'{active_idx} will provide 100% of the'
                     f' reactive power in Controller {self.index}.\n')
 
         # read input values
@@ -350,9 +381,9 @@ class BinarySearchControl(Controller):
                         p_input_values.append(read_from_net(net,self.input_element, input_index,
                                                         self.input_variable_p[counter], self.read_flag[counter]))
                 counter += 1
-            input_values = (self.input_sign * np.asarray(input_values)).tolist()
+            input_values = (np.atleast_1d(self.input_sign)[np.atleast_1d(self.input_element_in_service)] * np.asarray(input_values)).tolist()
             if self.control_modus in ControlModusEnum.pf_modes() or self.control_modus == ControlModusEnum.tan_phi_ctrl:
-                p_input_values = (self.input_sign * np.asarray(p_input_values)).tolist()
+                p_input_values = (np.atleast_1d(self.input_sign)[np.atleast_1d(self.input_element_in_service)] * np.asarray(p_input_values)).tolist()
         # compare old and new set values
         if self.control_modus in ControlModusEnum.q_modes() or (self.control_modus in ControlModusEnum.v_modes()
                                                                 and self.input_element_index is None):
@@ -530,13 +561,12 @@ class BinarySearchControl(Controller):
         if not self.in_service:
             return
         if self.output_values_old is None:  # first step
-            # is ok that values are set for all stations even though they are out of service or not adjustable --> following step will correct this
             self.output_values_old, self.output_values = (
-                np.atleast_1d(self.output_values)[self.output_element_in_service],
-                np.atleast_1d(self.output_values)[self.output_element_in_service] + 1e-3)
+                np.atleast_1d(self.output_values).astype(np.float64),
+                np.atleast_1d(self.output_values).astype(np.float64) + 1e-3)
             positions_not_adjustable = [i for i, val in enumerate(self.output_adjustable) if not val]
             for i in positions_not_adjustable:
-                if self.output_values_distribution[i]==0 or not self.output_element_in_service[i] :
+                if self.output_values_distribution[i] == 0 or not np.atleast_1d(self.output_element_in_service)[i]:
                     self.output_values[i] = 0
                 else:
                     continue
@@ -647,11 +677,33 @@ class BinarySearchControl(Controller):
             else:
                 self.output_values_old, self.output_values = self.output_values, x
         ### write new set of Q values to output elements###
-        output_element_index = (list(np.atleast_1d(self.output_element_index)[self.output_element_in_service])[0] if self.write_flag
-            == 'single_index' else list(np.array(self.output_element_index)[self.output_element_in_service])) #ruggedizing code
-        output_values = (list(self.output_values)[0] if self.write_flag
-            == 'single_index' else list(self.output_values))  # ruggedizing code
-        write_to_net(net, self.output_element, output_element_index, self.output_variable, output_values, self.write_flag)
+        in_service_mask = np.asarray(np.atleast_1d(self.output_element_in_service), dtype=bool)
+        all_idx = np.atleast_1d(self.output_element_index)
+        all_values = np.atleast_1d(self.output_values)
+
+        if not in_service_mask.any():
+            return
+
+        if len(all_idx) == len(in_service_mask) and len(all_values) == len(in_service_mask):
+            sel_idx = all_idx[in_service_mask]
+            sel_values = all_values[in_service_mask]
+        else:
+            logger.warning(
+                f"Controller {self.index}: length mismatch (idx={len(all_idx)}, "
+                f"values={len(all_values)}, in_service={len(in_service_mask)}). "
+                f"Writing without in-service filtering.")
+            n_min = min(len(all_idx), len(all_values))
+            sel_idx, sel_values = all_idx[:n_min], all_values[:n_min]
+
+        if self.write_flag == 'single_index':
+            output_element_index = sel_idx.tolist()[0]
+            output_values = sel_values.tolist()[0]
+        else:
+            output_element_index = sel_idx.tolist()
+            output_values = sel_values.tolist()
+
+        write_to_net(net, self.output_element, output_element_index, self.output_variable,
+                     output_values, self.write_flag)
 
     def _normalize_distribution_in_service(self, initial_pf_distribution=None):
         # normalize distribution depending on in service of stations
@@ -903,7 +955,7 @@ class DroopControl(Controller):
                 input_values.append(read_from_net(net, input_element, input_index,
                                                   input_variable[counter], read_flag[counter]))
             input_values = (
-                        net.controller.at[self.controller_idx, "object"].input_sign * np.asarray(input_values)).tolist()
+                        np.atleast_1d(net.controller.at[self.controller_idx, "object"].input_sign) * np.asarray(input_values)).tolist()
             self.vm_set_pu = getattr(self, 'vm_set_pu', net.controller.object[self.controller_idx].set_point)
             self.vm_set_pu_new = self.vm_set_pu + sum(
                 input_values) / self.q_droop_mvar
@@ -986,7 +1038,7 @@ class VDroopControl_local(Controller):
         for input_index in input_element_index:
             input_values.append(read_from_net(net, input_element, input_index,
                                               input_variable[counter], read_flag[counter]))
-        input_values = (net.controller.at[self.controller_idx, "object"].input_sign * np.asarray(input_values)).tolist()
+        input_values = (np.atleast_1d(net.controller.at[self.controller_idx, "object"].input_sign) * np.asarray(input_values)).tolist()
         self.vm_set_pu_new = self.vm_set_pu_bsc - (sum(
             input_values) - self.q_set_mvar) / self.q_droop_mvar
         net.controller.at[self.controller_idx, "object"].set_point = self.vm_set_pu_new

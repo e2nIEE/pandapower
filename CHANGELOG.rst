@@ -3,8 +3,36 @@ Change Log
 
 [upcoming release] - 2026-..-..
 -------------------------------
+- [ADDED] runpp: bipolar VSC (create_vsc_bipolar) connected between a plus and a minus DC bus instead of ground, enables bipolar HVDC systems with dedicated metallic return (DMR); the DMR current is calculated by the power flow
+- [CHANGED] vsc_bipolar: control parameters changed to control_mode_ac, control_value_ac, control_mode_dc, control_value_dc (same as vsc); the element was not considered in the power flow before
+- [CHANGED] runpp: the DC grid is solved with current balance equations and a revised Jacobian; several VSC in DC voltage control at the same DC bus share the current equally
+- [DEPRECATED] create_vsc_stacked and DmrControl, use create_vsc_bipolar instead
+- [FIXED] runpp: out of service VSC in AC slack mode defined a slack bus
+
+[3.5.6] - 2026-10-07
+-------------------------------
+
+- [FIXED] bulk create functions (e.g. create_buses) filled missing object values such as name with "" instead of None (#2612)
+- [FIXED] P(Q) and Q(V) polygon points of PQVArea4110 for VDE-AR-N 4110
+- [FIXED] timeseries recycling recovers after a failed power flow step
+- [FIXED] time series now runs every step in a ``(start, stop)`` tuple, including the stop step (#2676).
+- [FIXED] ``dump_to_geojson``: switches and trafos on a bus without geodata or with a ``LineString`` geometry are now skipped and counted as missing instead of raising ``TypeError``/``KeyError`` or exporting the trafo as a ``LineString``; the warning about missing geometries is no longer logged when nothing is missing
+- [FIXED] creating a branch element (e.g. ``create_line_from_parameters``) without an ``index`` on a non-existing bus raised ``TypeError`` instead of the intended ``UserWarning``, because the error message formatted the ``None`` index with ``%d`` (#3141)
+
+[3.5.5] - 2026-09-22
+-------------------------------
+
+- [FIXED] ``PPJSONEncoder`` accepts the legacy ``encoding`` keyword supplied by ``simplejson``.
+- [FIXED] ``wls_with_zero_constraint`` now converges for any ``sn_mva``; the zero-injection constraint was scaled by ``baseMVA`` while its Jacobian was not
+- [FIXED] ``create_load_dc`` now allocates and validates indexes against ``load_dc``, preventing overwrites and false ``source_dc`` conflicts.
+- [FIXED] OPF cleaned up in case of non convergence
+- [FIXED] ``create_continuous_bus_index`` (and other toolbox functions relying on ``element_bus_tuples``) now also update the ``bus`` column of the ``ssc`` element table; it was previously missing from the list of bus-referencing elements
+- [FIXED] speedup dump_to_geojson_node_branch
+- [FIXED] added the LV Schutterwald network to the network documentation.
 - [FIXED] restored ``OpenDSSDirect.py`` to the ``all``/``dev`` extras so the OpenDSS converter is exercised (and its coverage reported) in CI again; it was dropped in #3062 because installing it alongside ``pytest~=9.1`` crashed the pytest process on Windows. Root cause (see `dss-extensions/OpenDSSDirect.py#148 <https://github.com/dss-extensions/OpenDSSDirect.py/issues/148>`_): pytest enables Python's ``faulthandler`` by default, which intercepts a first-chance Windows structured exception that OpenDSSDirect.py's native backend raises -- and normally handles itself -- during import, and misreports it as fatal. Bracketing the import with ``faulthandler.disable()``/``.enable()`` avoids the false crash while leaving ``faulthandler`` protecting the rest of the test run; the converter now runs on Windows instead of merely skipping there.
 - [ADDED] OpenDSS converter: series (bus-to-bus) ``Reactor`` elements are now imported as a fixed-impedance ``line``, the pattern some feeder libraries (e.g. EPRI's Ckt5/Ckt7) use to model the substation's Thevenin-equivalent source impedance instead of a ``Transformer``.
+- [FIXED] impedance element docs: the ``z_tf`` equation used ``rft_pu`` instead of ``rtf_pu``, and the ``gt_pu``/``bt_pu``/``gt0_pu``/``bt0_pu`` shunt parameters were described as being at the ``from_bus`` instead of the ``to_bus``.
+- [FIXED] fixed tutorial for plotting with pyqt
 
 [3.5.4] - 2026-07-08
 -------------------------------
@@ -64,6 +92,7 @@ Change Log
 - [FIXED] pf2pp: :code:`app.GetActiveScenario().loc_name` can be :code:`None`
 - [FIXED] pf2pp: static generator without a bus does not cause import errors (it is ignored)
 - [ADDED] plotting: added a toggleable colormap feature to :code:`simple_plot`
+- [ADDED] introducing pypowsybl to pandapower converter
 - [ADDED] cim2pp: mapping SV data to the assets with flag use_sv_data_for_assets=True
 
 [3.4.0] - 2026-02-09
