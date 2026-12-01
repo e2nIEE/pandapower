@@ -3,7 +3,7 @@
 
 import numpy as np
 
-from pandapower.auxiliary import get_values
+from pandapower.auxiliary import _sum_by_group, get_values
 from pandapower.network import pandapowerNet
 from pandapower.pf.pfsoln_numba import pfsoln
 from pandapower.pf.ppci_variables import _get_pf_variables_from_ppci
@@ -52,6 +52,7 @@ def _extract_result_ppci_to_pp(net: pandapowerNet, ppc, ppci):
     for element in ["shunt", "ward", "xward"]:
         if not net[element].empty:
             bus = net[element].bus.values
+            el_is = net["_is_elements"][element]
             if element == "shunt":
                 Sn = 1j * (net[element].q_mvar.values)
                 Sn += net[element].p_mw.values
@@ -61,16 +62,18 @@ def _extract_result_ppci_to_pp(net: pandapowerNet, ppc, ppci):
                 Sn = 1j * (net[element].qz_mvar.values)
                 Sn += net[element].pz_mw.values
                 Ysh = Sn / ((net.bus.loc[bus, "vn_kv"].values) ** 2)
-            V = net["res_bus_est"].loc[bus, "vm_pu"].values * net["bus"].loc[bus, "vn_kv"].values
-            Sinj = Ysh * (V**2)
-            net["res_bus_est"].loc[bus, "p_mw"] += Sinj.real
-            net["res_bus_est"].loc[bus, "q_mvar"] += Sinj.imag
+            vm_pu = net["res_bus_est"].loc[bus, "vm_pu"].values
+            V = np.nan_to_num(vm_pu) * net["bus"].loc[bus, "vn_kv"].values
+            Sinj = Ysh * (V**2) * el_is
+            b_pp, p_sum, q_sum = _sum_by_group(bus.astype(np.int64), Sinj.real, Sinj.imag)
+            net["res_bus_est"].loc[b_pp, "p_mw"] += p_sum
+            net["res_bus_est"].loc[b_pp, "q_mvar"] += q_sum
             if element == "shunt":
                 element_res_est = "res_" + element + "_est"
                 if element_res_est in net:
                     net[element_res_est]["p_mw"] = Sinj.real
                     net[element_res_est]["q_mvar"] = Sinj.imag
-                    net[element_res_est]["vm_pu"] = net["res_bus_est"].loc[bus, "vm_pu"].values
+                    net[element_res_est]["vm_pu"] = vm_pu
     return net
 
 
