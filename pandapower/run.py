@@ -210,6 +210,11 @@ def runpp(net, algorithm='nr', calculate_voltage_angles=True, init="auto",
             - bus_pq: If True PQ values of buses are updated
             - trafo: If True trafo relevant variables, e.g., the Ybus matrix, is recalculated
             - gen: If True Sbus and the gen table in the ppc are recalculated
+            - ext_grid_va (pd.Series, None): a pandas Series with the voltage angle (va_degree) per
+              ext_grid. The index of the Series must match the index of net.ext_grid (alternatively
+              an array-like with one value per in-service ext_grid can be given). If given, the
+              ext_grid voltage angles are updated directly in the ppc bus matrix, so that the ppc
+              does not need to be rebuilt.
 
         neglect_open_switch_branches (bool, False): If True no auxiliary buses are created for branches when switches are opened at the branch. Instead branches are set out of service
         tdpf_update_r_theta (bool, True): TDPF parameter, whether to update R_Theta in Newton-Raphson or to assume a constant R_Theta (either from net.line.r_theta, if set, or from a calculation based on the thermal model of Ngoko et.al.)
@@ -373,6 +378,17 @@ def rundcpp(net, trafo_model="t", trafo_loading="current", recycle=None, check_c
             according to net.switch.z_ohm and switch_rx_ratio.
         trafo3w_losses (str, "hv"): defines where open loop losses of three-winding transformers are considered. Valid
             options are "hv", "mv", "lv" for HV/MV/LV side or "star" for the star point.
+        recycle (dict, none): Reuse of internal powerflow variables for time series calculation
+            Contains a dict with the following parameters:
+
+            - bus_pq: If True PQ values of buses are updated
+            - trafo: If True trafo relevant variables, e.g., the Ybus matrix, is recalculated
+            - gen: If True Sbus and the gen table in the ppc are recalculated
+            - ext_grid_va (pd.Series, None): a pandas Series with the voltage angle (va_degree) per
+              ext_grid. The index of the Series must match the index of net.ext_grid (alternatively
+              an array-like with one value per in-service ext_grid can be given). If given, the
+              ext_grid voltage angles are updated directly in the ppc bus matrix, so that the ppc
+              does not need to be rebuilt.
 
     Keyword Arguments:
         options to use for PYPOWER.runpf
@@ -453,8 +469,22 @@ def runopp(net, verbose=False, calculate_voltage_angles=True, check_connectivity
                     voltage magnitude vector is taken from result table
 
             delta (float, 1e-10): power tolerance
-            trafo3w_losses (str, "hv"): defines where open loop losses of three-winding transformers are considered.
-                Valid options are "hv", "mv", "lv" for HV/MV/LV side or "star" for the star point.
+        trafo3w_losses (str, "hv"): defines where open loop losses of three-winding transformers are considered. Valid
+            options are "hv", "mv", "lv" for HV/MV/LV side or "star" for the star point.
+        recycle (dict, None): Re-use of internal powerflow variables for time series calculation
+            to speed up the calculation. Contains a dict with the following parameters:
+
+            - bus_pq: If True PQ values of buses are updated
+            - trafo: If True trafo relevant variables, e.g., the Bbus matrix, is recalculated
+            - gen: If True Sbus and the gen table in the ppc are recalculated
+            - ext_grid_va (pd.Series, None): a pandas Series with the voltage angle (va_degree) per
+              ext_grid. The index of the Series must match the index of net.ext_grid (alternatively
+              an array-like with one value per in-service ext_grid can be given). If given, the
+              ext_grid voltage angles are updated directly in the ppc bus matrix, so that the ppc
+              must not be rebuilt.
+
+        check_connectivity (bool, False): Perform an extra connectivity test after the conversion from pandapower to
+            PYPOWER
             consider_line_temperature (bool, False): adjustment of line impedance based on provided line temperature.
                 If True, net.line must contain a column "temperature_degree_celsius". The temperature dependency
                 coefficient alpha must be provided in the net.line.alpha column, otherwise the default value of 0.004

@@ -1384,7 +1384,7 @@ def _add_ppc_options(
     switch_rx_ratio: int,
     enforce_p_lims: bool,
     enforce_q_lims: bool,
-    recycle: dict[str, bool] | None,
+    recycle: dict[str, bool | pd.Series] | None,
     delta: float = 1e-10,
     voltage_depend_loads: bool = False,
     trafo3w_losses: Literal["hv", "lv", "star"] = "hv",

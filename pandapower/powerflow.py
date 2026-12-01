@@ -3,7 +3,8 @@
 # Copyright (c) 2016-2026 by University of Kassel and Fraunhofer Institute for Energy Economics
 # and Energy System Technology (IEE), Kassel. All rights reserved.
 
-from numpy import nan_to_num, array, allclose, int64, concatenate
+import pandas as pd
+from numpy import nan_to_num, array, allclose, asarray, int64, concatenate
 
 from pandapower.auxiliary import LoadflowNotConverged, AlgorithmUnknown, _clean_up, _add_auxiliary_elements
 from pandapower.build_branch import _calc_trafo_parameter, _calc_trafo3w_parameter
@@ -16,7 +17,7 @@ from pandapower.pf.run_newton_raphson_pf import _run_newton_raphson_pf
 from pandapower.pf.runpf_pypower import _runpf_pypower
 from pandapower.pf.run_helmpy_pf import _runpf_helmpy_pf
 from pandapower.pypower.bustypes import bustypes
-from pandapower.pypower.idx_bus import VM
+from pandapower.pypower.idx_bus import VM, VA
 from pandapower.pypower.makeYbus import makeYbus as makeYbus_pypower
 from pandapower.pypower.pfsoln import pfsoln as pfsoln_pypower
 from pandapower.results import _extract_results, _copy_results_ppci_to_ppc, init_results, \
@@ -71,6 +72,35 @@ def _powerflow(net, **kwargs):
     _ppci_to_net(result, net)
 
 
+def _update_ext_grid_va_in_ppc(net, ppc, va_degree):
+    """
+    Updates the voltage angles (va_degree) of the external grids in the ppc bus matrix
+    without rebuilding the ppc.
+
+    :param net: the pandapower net
+    :param ppc: the ppc in which the ext_grid voltage angles are updated
+    :param va_degree: a pandas Series with the new voltage angles. The index of the Series
+        must match the index of net.ext_grid, otherwise an array-like with one value
+        per in-service ext_grid (in the order of net.ext_grid) can be given.
+    """
+    eg_is = net["_is_elements"]["ext_grid"]
+    bus_lookup = net["_pd2ppc_lookups"]["bus"]
+    eg_buses = bus_lookup[net["ext_grid"]["bus"].values[eg_is]]
+    if isinstance(va_degree, pd.Series):
+        va_degree = va_degree.reindex(net["ext_grid"].index[eg_is]).values
+        if pd.isnull(va_degree).any():
+            missing = net["ext_grid"].index[eg_is][pd.isnull(va_degree)]
+            raise ValueError("recycle['ext_grid_va']: va_degree values are missing for the "
+                             "ext_grids with the indexes %s" % missing)
+    else:
+        va_degree = asarray(va_degree, dtype=float)
+        if len(va_degree) != len(eg_buses):
+            raise ValueError("recycle['ext_grid_va']: the number of va_degree values (%i) does "
+                             "not match the number of in-service ext_grids (%i)"
+                             % (len(va_degree), len(eg_buses)))
+    ppc["bus"][eg_buses, VA] = va_degree
+
+
 def _recycled_powerflow(net, **kwargs):
     options = net["_options"]
     options["recycle"] = kwargs.get("recycle", None)
@@ -120,6 +150,10 @@ def _recycled_powerflow(net, **kwargs):
 
         _build_gen_ppc(net, ppc)
         ppc["gen"] = nan_to_num(ppc["gen"])
+
+    if recycle.get("ext_grid_va") is not None:
+        # updates the ext_grid voltage angles in ppc["bus"] without rebuilding the ppc
+        _update_ext_grid_va_in_ppc(net, ppc, recycle["ext_grid_va"])
 
     ppci = _ppc2ppci(ppc, net, ppci=ppci)
     ppci["internal"] = net["_ppc"]["internal"]
