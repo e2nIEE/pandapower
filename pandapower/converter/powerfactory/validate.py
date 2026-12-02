@@ -200,7 +200,7 @@ def _set_pf_results_unbalanced(net: pandapowerNet, pf_results):
 
 def validate_pf_conversion(net: pandapowerNet, is_unbalanced: bool = False, **kwargs) -> dict[str, pd.DataFrame]:
     """
-    Trys to run a Loadflow with the converted pandapower network. If the loadflow converges, PowerFactory and
+    Tries to run a Loadflow with the converted pandapower network. If the loadflow converges, PowerFactory and
     pandapower loadflow results will be compared. Note that a pf validation can only be done if there are pf results
     available.
 

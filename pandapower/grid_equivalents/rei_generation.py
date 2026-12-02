@@ -682,7 +682,7 @@ def _calclate_equivalent_element_params(
         impedance_params: parameters of the equivalent impedances
     """
     t_start = time.perf_counter()
-    # --- calculate impedance paramter
+    # --- calculate impedance parameter
     bt_buses_ppc = list(bus_lookups["bus_lookup_ppc"]["b_area_buses"]) + list(
         bus_lookups["bus_lookup_ppc"]["t_area_buses"]
     )
@@ -697,7 +697,7 @@ def _calclate_equivalent_element_params(
     shunt_params["parameter"] = Ybus_eq.sum(axis=1)[-nb_bt_buses_ppc:]
     shunt_params["local_voltage"] = net_zpbn.res_bus.vm_pu[bt_buses_pd].values
 
-    # --- calculate impedance paramter
+    # --- calculate impedance parameter
     params = Ybus_eq[-nb_bt_buses_ppc:, -nb_bt_buses_ppc:]
     tri_upper = np.triu(params, k=1)
     non_zero = np.abs(tri_upper) > 1 / max_allowed_impedance

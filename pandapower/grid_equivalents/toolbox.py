@@ -218,7 +218,7 @@ def get_boundaries_by_bus_zone_with_boundary_branches(net: pandapowerNet):
                         - other_zone_col1
                     )
 
-                # fill zone dependant values to boundary_branches and boundary_buses
+                # fill zone dependent values to boundary_branches and boundary_buses
                 boundary_branches[zone][elm] = set(boundaries.index[this_zone_col.index])
 
                 nint = set(boundaries[buses].values[this_zone_col.index, this_zone_col.values])
