@@ -66,6 +66,33 @@ def test_contingency():
     report_contingency_results(element_limits, res)
 
 
+def test_contingency_reports_the_outage_that_caused_peak_loading():
+    net = case14()
+    monitored_line, other_line = net.line.index[:2]
+    net.line.at[other_line, "in_service"] = False
+    runpp(net)
+    expected_loading = net.res_line.at[monitored_line, "loading_percent"]
+    net.line.at[other_line, "in_service"] = True
+
+    results = run_contingency(net, {"line": {"index": [monitored_line, other_line]}}, raise_errors=True)["line"]
+    monitored = results["index"] == monitored_line
+
+    np.testing.assert_allclose(results["max_loading_percent"][monitored], [expected_loading])
+    assert results["cause_element"][monitored].item() == "line"
+    assert results["cause_index"][monitored].item() == other_line
+
+
+def test_contingency_reports_missing_cause_when_a_line_has_no_observation():
+    net = case14()
+    outage = net.line.index[0]
+    results = run_contingency(net, {"line": {"index": [outage]}}, raise_errors=True)["line"]
+    monitored = results["index"] == outage
+
+    assert np.isnan(results["max_loading_percent"][monitored].item())
+    assert results["cause_element"][monitored].item() is None
+    assert results["cause_index"][monitored].item() == -1
+
+
 def test_contingency_parallel(get_net):
     net = copy.deepcopy(get_net)
     nminus1_cases = {"line": {"index": net.line.index.values}}
