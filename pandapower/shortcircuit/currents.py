@@ -61,7 +61,7 @@ def _calc_ikss(net: pandapowerNet, ppci, bus_idx):
     c = ppci["bus"][bus_idx, C_MIN] if case == "min" else ppci["bus"][bus_idx, C_MAX]
     baseI = ppci["internal"]["baseI"] = ppci["bus"][:, BASE_KV] * np.sqrt(3) / ppci["baseMVA"]
 
-    # Only for test, should correspondant to PF result
+    # Only for test, should correspond to PF result
     baseZ = ppci["bus"][bus_idx, BASE_KV] ** 2 / ppci["baseMVA"]
     ppci["bus"][bus_idx, R_EQUIV_OHM] = baseZ * ppci["bus"][bus_idx, R_EQUIV]
     ppci["bus"][bus_idx, X_EQUIV_OHM] = baseZ * ppci["bus"][bus_idx, X_EQUIV]
@@ -144,7 +144,7 @@ def _calc_ikss_1ph(net: pandapowerNet, ppci, ppci_0, bus_idx):
         + (ppci_0["bus"][bus_idx, R_EQUIV] + ppci_0["bus"][bus_idx, X_EQUIV] * 1j)
     )
 
-    # Only for test, should correspondant to PF result
+    # Only for test, should correspond to PF result
     baseZ = ppci["bus"][bus_idx, BASE_KV] ** 2 / ppci["baseMVA"]
     ppci["bus"][bus_idx, R_EQUIV_OHM] = baseZ * ppci["bus"][bus_idx, R_EQUIV]
     ppci["bus"][bus_idx, X_EQUIV_OHM] = baseZ * ppci["bus"][bus_idx, X_EQUIV]
@@ -318,7 +318,7 @@ def _calc_branch_currents(net: pandapowerNet, ppci, bus_idx):
             ybus_fact = ppci["internal"]["ybus_fact"]
             V = np.zeros((n_bus, n_sc_bus), dtype=np.complex128)
             for ix, b in enumerate(bus_idx):
-                V[:, ix] = ybus_fact(current[ix, :] * baseI[b])
+                V[:, ix] = ybus_fact(current[ix, :] * baseI)
 
         fb = np.real(ppci["branch"][:, 0]).astype(np.int64)
         tb = np.real(ppci["branch"][:, 1]).astype(np.int64)

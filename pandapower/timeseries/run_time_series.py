@@ -179,7 +179,7 @@ def _check_controller_recyclability(net: pandapowerNet):
         # todo: write to controller data frame recycle column instead of using self.recycle of controller instance
         ctrl_recycle = net.controller.at[idx, "recycle"]
         if not isinstance(ctrl_recycle, dict):
-            # if one controller has a wrong recycle configuration it is deactived
+            # if one controller has a wrong recycle configuration it is deactivated
             recycle = False
             break
         # else check which recycle parameter are set to True

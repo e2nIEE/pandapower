@@ -694,7 +694,7 @@ class PowerTransformersCim16:
 
     def _prepare_trafos_cim16(self, power_trafo2w: pd.DataFrame) -> pd.DataFrame:
         power_trafo2w = power_trafo2w.sort_values(["PowerTransformer", "endNumber"]).reset_index()
-        # precessing the transformer data
+        # processing the transformer data
         # a list of transformer parameters which are used for each transformer winding
         copy_list = [
             "index_bus",
@@ -866,7 +866,7 @@ class PowerTransformersCim16:
 
     def _prepare_trafo3w_cim16(self, power_trafo3w: pd.DataFrame) -> pd.DataFrame:
         power_trafo3w = power_trafo3w.sort_values(["PowerTransformer", "endNumber"]).reset_index()
-        # precessing the transformer data
+        # processing the transformer data
         # a list of transformer parameters which are used for each transformer winding
         copy_list = [
             "index_bus",

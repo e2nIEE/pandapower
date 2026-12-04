@@ -81,7 +81,7 @@ def get_equivalent(
 
     - shift_degree != 0 of trafos and trafo3ws lead to errors or wrong results
     - despite 'adapt_va_degree', va_degree at the slack bus showed deviations within large grids
-    - with large, real grids small deviations in the power flow results occured, in small grids the results fit \
+    - with large, real grids small deviations in the power flow results occurred, in small grids the results fit \
         perfectly
 
     Parameters:
@@ -120,7 +120,7 @@ def get_equivalent(
         show_computing_time (bool, False): show computing time of each step
         ward_type (str, "ward_injection"): Type of ward and xward
 
-            ward and xward proposed two mothods called the Ward Injection method and the Ward Admittance method to
+            ward and xward proposed two methods called the Ward Injection method and the Ward Admittance method to
             develop equivalent circuits. The only difference between these methods is that in the Ward Admittance
             method, all bus power in the external networks are converted into shunt admittances before network
             equivalent.
@@ -254,7 +254,7 @@ def get_equivalent(
             net_external, boundary_buses, all_internal_buses, all_external_buses, boundary_buses_inclusive_bswitch
         )
 
-        # --- cacluate equivalent Ybus accourding to gaussian elimination
+        # --- calculate equivalent Ybus according to gaussian elimination
         Ybus_eq = _calculate_equivalent_Ybus(net_external, bus_lookups, eq_type, show_computing_time)
 
         if eq_type == "ward":

@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 
 def _get_pf_variables_from_ppci(ppci):
     """
-    Used for getting values for pfsoln function in one convinient function
+    Used for getting values for pfsoln function in one convenient function
     """
     # default arguments
     if ppci is None:
@@ -143,7 +143,7 @@ def _load_mapping(net: pandapowerNet, ppci1):
                 )
     Sabc_del = np.vstack((params["Sadelta"], params["Sbdelta"], params["Scdelta"]))
     Sabc_wye = np.vstack((params["Sawye"], params["Sbwye"], params["Scwye"]))
-    # last return varaible left for constant impedance loads
+    # last return variable left for constant impedance loads
     return Sabc_del, Sabc_wye
 
 
@@ -275,7 +275,7 @@ def runpp_3ph(
         numba = _check_if_numba_is_installed()
 
     ac = True
-    mode = "pf_3ph"  # TODO: Make valid modes (pf, pf_3ph, se, etc.) available in seperate file (similar to idx_bus.py)
+    mode = "pf_3ph"  # TODO: Make valid modes (pf, pf_3ph, se, etc.) available in separate file (similar to idx_bus.py)
     copy_constraints_to_ppc = False
     if trafo_model == "pi":
         raise NotImplementedError("Three phase Power Flow doesnot support pi model because of lack of accuracy")
@@ -349,7 +349,7 @@ def runpp_3ph(
     init_results(net, "pf_3ph")
 
     # =============================================================================
-    #     P Q values aggragated and summed up for each bus to make s_abc matrix
+    #     P Q values aggregated and summed up for each bus to make s_abc matrix
     #     s_abc for wye connections ; s_abc_delta for delta connection
     # =============================================================================
     s_abc_delta, s_abc = _load_mapping(net, ppci1)

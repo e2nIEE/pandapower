@@ -187,7 +187,7 @@ def _add_gen_sc_z_kg_ks(net: pandapowerNet, ppc):
     # Calculate K_G
     cmax = ppc["bus"][gen_buses_ppc, C_MAX]
     # if the terminal voltage of the generator is permanently different from the nominal voltage of the generator, it may be
-    # reqired to have a correction for U_{rG} as below (compare to equation 18) when calculating maximum SC current:
+    # required to have a correction for U_{rG} as below (compare to equation 18) when calculating maximum SC current:
     kg = vn_net / (vn_gen * (1 + pg_percent / 100)) * cmax / (1 + xdss_pu * sin_phi_gen)
     ppc["bus"][gen_buses_ppc, K_G] = kg
     ppc["bus"][gen_buses_ppc, V_G] = vn_gen
@@ -334,7 +334,7 @@ def _create_k_updated_ppci(net: pandapowerNet, ppci_orig, ppci_bus, zero_sequenc
                 1 / (ppci_gen["bus"][bus, K_G]) - 1 / (ppci_gen["bus"][bus, K_SG])
             ) * ppci_gen["bus"][bus, [GS_GEN, BS_GEN]]
 
-            # Correct ps transfomer
+            # Correct ps transformer
             trafo_ix = ppci_gen["bus"][bus, PS_TRAFO_IX].astype(np.int64)
             # Calculating SC inside power system unit
             ppci_gen["branch"][trafo_ix, [BR_X, BR_R]] /= ppci_gen["branch"][trafo_ix, K_ST]

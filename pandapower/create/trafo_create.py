@@ -245,7 +245,7 @@ def create_transformers(
     Parameters:
         net: the pandapower network to which the transformers should be added
         Sequence hv_buses: a Sequence of bus ids that are the high voltage buses for the transformers
-        Sequence lv_buses: a Sequence of bus ids that are the low valtage buses for the transformers
+        Sequence lv_buses: a Sequence of bus ids that are the low voltage buses for the transformers
         str std_type: the transformer std_type to get the not specified parameters from
         name: names for the transformers, default None
         tap_pos: current tap position of the transformers. Defaults to the medium position (tap_neutral), default nan
@@ -943,7 +943,7 @@ def create_transformers3w(
         net: the pandapower network to which the transformers should be added
         hv_buses: a Sequence of bus ids that are the high voltage buses for the transformers
         mv_buses: a Sequence of bus ids that are the medium voltage buses for the transformers
-        lv_buses: a Sequence of bus ids that are the low valtage buses for the transformers
+        lv_buses: a Sequence of bus ids that are the low voltage buses for the transformers
         std_type: the transformer std_type to get the not specified parameters from
         tap_pos: current tap position of the transformers. Defaults to the medium position (tap_neutral), default nan
         name: names for the transformers, default None
