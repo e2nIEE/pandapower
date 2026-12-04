@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
 - [FIXED] short-circuit ``calc_sc`` with ``fault="1ph"`` or ``"2ph"``, ``branch_results=True`` and ``inverse_y=False``: the current source contribution of sgens was scaled with the base current of the faulted bus instead of the base current of each bus, so branch results were wrong if the sgens and the faulted bus are at different voltage levels (e.g. 50 kA instead of 4 kA for a line in ``mv_oberrhein(include_substations=True)``). The results now match those with ``inverse_y=True``
 - [FIXED] ``import pandapower`` raised ``NameError: name 'RegularPolygon' is not defined`` on Python 3.11 to 3.13 if the optional dependency matplotlib is not installed, as the return annotations of ``load_patches`` and ``xward_patches`` referred to matplotlib classes unquoted
