@@ -318,7 +318,7 @@ def _calc_branch_currents(net: pandapowerNet, ppci, bus_idx):
             ybus_fact = ppci["internal"]["ybus_fact"]
             V = np.zeros((n_bus, n_sc_bus), dtype=np.complex128)
             for ix, b in enumerate(bus_idx):
-                V[:, ix] = ybus_fact(current[ix, :] * baseI[b])
+                V[:, ix] = ybus_fact(current[ix, :] * baseI)
 
         fb = np.real(ppci["branch"][:, 0]).astype(np.int64)
         tb = np.real(ppci["branch"][:, 1]).astype(np.int64)

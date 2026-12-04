@@ -351,6 +351,85 @@ def test_all_currents_1ph_min():
     assert np.isclose(i_line_with_gen.ikss_ka.loc[(1, 2)], i_bus_with_sgen.ikss_ka.at[2], atol=1e-4)
 
 
+def net_sgen_other_voltage_level():
+    #
+    # eg--0---l0---1---t0---2
+    #   20 kV      |      0.4 kV
+    #              g
+    #
+    net = pandapowerNet(name="net_sgen_other_voltage_level", sn_mva=1)
+    b0, b1, b2 = create_buses(net, 3, vn_kv=[20.0, 20.0, 0.4])
+    create_ext_grid(
+        net,
+        b0,
+        s_sc_max_mva=100.0,
+        s_sc_min_mva=80.0,
+        rx_max=0.1,
+        rx_min=0.1,
+        x0x_max=1.0,
+        r0x0_max=0.1,
+        x0x_min=1.0,
+        r0x0_min=0.1,
+    )
+    create_lines(
+        net,
+        b0,
+        b1,
+        2.0,
+        {
+            "r_ohm_per_km": 0.16,
+            "x_ohm_per_km": 0.12,
+            "c_nf_per_km": 250,
+            "max_i_ka": 0.3,
+            "r0_ohm_per_km": 0.64,
+            "x0_ohm_per_km": 0.36,
+            "c0_nf_per_km": 125,
+            "endtemp_degree": 80,
+        },
+    )
+    create_transformer_from_parameters(
+        net,
+        b1,
+        b2,
+        sn_mva=0.63,
+        vn_hv_kv=20.0,
+        vn_lv_kv=0.4,
+        vk_percent=6.0,
+        vkr_percent=1.0,
+        pfe_kw=0,
+        i0_percent=0,
+        vk0_percent=6.0,
+        vkr0_percent=1.0,
+        mag0_percent=100,
+        mag0_rx=0,
+        si0_hv_partial=0.9,
+        vector_group="Dyn",
+    )
+    create_sgen(net, b1, p_mw=0, sn_mva=2.0, k=1.2)
+    return net
+
+
+@pytest.mark.parametrize("fault, i_l0_fault_b2_ka", [("1ph", 0.24382), ("2ph", 0.19331)])
+@pytest.mark.parametrize("inverse_y", (True, False), ids=("Inverse Y", "LU factorization"))
+def test_branch_currents_sgen_other_voltage_level(fault, i_l0_fault_b2_ka, inverse_y):
+    # The sgen current source (20 kV) and the faulted bus 2 (0.4 kV) are at different voltage levels.
+    # The current source contribution must be scaled with the base current of the sgen bus, also for
+    # the LU factorization (inverse_y=False).
+    net = net_sgen_other_voltage_level()
+    calc_sc(net, fault=fault, case="max", branch_results=True, return_all_currents=True, inverse_y=inverse_y)
+
+    # fault at bus 0: l0 only carries the sgen contribution
+    i_sgen = net.res_line_sc.ikss_ka.at[(0, 0)]
+    # fault at bus 2: t0 carries the total fault current, l0 the part that is not supplied by the sgen
+    i_t0_hv = net.res_trafo_sc.ikss_hv_ka.at[(0, 2)]
+    assert np.isclose(net.res_line_sc.ikss_ka.at[(0, 2)], i_t0_hv - i_sgen, atol=1e-5)
+    assert np.isclose(net.res_line_sc.ikss_ka.at[(0, 2)], i_l0_fault_b2_ka, atol=1e-5)
+
+    # same branch result when only bus 2 is faulted (no return_all_currents)
+    calc_sc(net, fault=fault, case="max", branch_results=True, bus=2, inverse_y=inverse_y)
+    assert np.isclose(net.res_line_sc.ikss_ka.at[0], i_l0_fault_b2_ka, atol=1e-5)
+
+
 def test_with_permuted_index():
     # Check that if element's index are permuted the results are still consistent
     #
