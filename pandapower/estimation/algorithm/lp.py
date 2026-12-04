@@ -55,7 +55,7 @@ class LPAlgorithm(BaseAlgorithm):
                 )
                 return False
 
-        # check if the estimation is successfull
+        # check if the estimation is successful
         self.check_result(current_error, cur_it)
         return eppci
 

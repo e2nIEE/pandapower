@@ -246,7 +246,7 @@ def delete_postgresql_net(
         grid_id: unique grid_id that will be used to identify the data for the grid model
         dsn: data source name according to pep-249
         schema: name of the database schema (e.g. 'postgres')
-        grid_id_column: name of the column for "grid_id" in the PosgreSQL tables, default="grid_id".
+        grid_id_column: name of the column for "grid_id" in the PostgreSQL tables, default="grid_id".
         grid_catalogue_name: name of the catalogue table that includes all grid_id values and the timestamp when the
             grid data were added
 
@@ -285,7 +285,7 @@ def from_sql(
             :func:`from_sqlite` instead.
         schema (str): name of the database schema (e.g. 'postgres')
         grid_id (int): unique grid_id that will be used to identify the data for the grid model
-        grid_id_column (str, "grid_id"): name of the column for "grid_id" in the PosgreSQL tables
+        grid_id_column (str, "grid_id"): name of the column for "grid_id" in the PostgreSQL tables
         grid_catalogue_name (str): name of the catalogue table that includes all grid_id values and the timestamp when
             the grid data were added
         empty_dict_like_object (dict-like): If None, the output of :func:`pandapower.pandapowerNet` is used as an empty
@@ -352,7 +352,7 @@ def to_sql(
         include_results (bool, False): specify whether the power flow results are included when the grid is uploaded
         grid_id (int): unique grid_id that will be used to identify the data for the grid model, default None. If None,
             it will be set automatically by PostgreSQL
-        grid_id_column (str, "grid_id"): name of the column for "grid_id" in the PosgreSQL tables
+        grid_id_column (str, "grid_id"): name of the column for "grid_id" in the PostgreSQL tables
         grid_catalogue_name (str): name of the catalogue table that includes all grid_id values and the timestamp when
             the grid data were added
         index_name (str): name of the custom column to be used inplace of index in the element tables if it is not the
@@ -442,7 +442,7 @@ def to_postgresql(
         include_results: specify whether the power flow results are included when the grid is uploaded
         grid_id: unique grid_id that will be used to identify the data for the grid model, default None.
             If None, it will be set automatically by PostgreSQL
-        grid_id_column: name of the column for "grid_id" in the PosgreSQL tables, default="grid_id".
+        grid_id_column: name of the column for "grid_id" in the PostgreSQL tables, default="grid_id".
         grid_catalogue_name: name of the catalogue table that includes all grid_id values and the timestamp when
             the grid data were added
         index_name: name of the custom column to be used inplace of index in the element tables if it is not the
@@ -476,7 +476,7 @@ def from_postgresql(
         grid_id: unique grid_id that will be used to identify the data for the grid model
         dsn: data source name according to pep-249
         schema: name of the database schema (e.g. 'postgres')
-        grid_id_column: name of the column for "grid_id" in the PosgreSQL tables, default="grid_id".
+        grid_id_column: name of the column for "grid_id" in the PostgreSQL tables, default="grid_id".
         grid_catalogue_name: name of the catalogue table that includes all grid_id values and the timestamp when
             the grid data were added
         empty_dict_like_object: If None, the output of pandapower.create_empty_network() is used as an empty element

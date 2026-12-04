@@ -441,7 +441,7 @@ def from_pf(
     # create station controllers (ElmStactrl):
     if export_controller:
         # Create nx graph for further usage
-        # top is needed to check connectivity between inpout and output elements, therefore respect switches
+        # top is needed to check connectivity between input and output elements, therefore respect switches
         # top_all is the full topology to identify the sign of measurements, that is why respect_switches = False
         top = create_nxgraph(
             net,
@@ -527,13 +527,13 @@ def get_graphic_object(item):
 
 def add_additional_attributes(item, net, element, element_id, attr_list=None, attr_dict=None):
     """
-    Adds additonal atributes from powerfactory such as sernum or for_name
+    Adds additional attributes from powerfactory such as sernum or for_name
 
     @param item: powerfactory item
     @param net: pp net
     @param element: pp element namme (str). e.g. bus, load, sgen
     @param element_id: element index in pp net
-    @param attr_list: list of attribtues to add. e.g. ["sernum", "for_name"]
+    @param attr_list: list of attributes to add. e.g. ["sernum", "for_name"]
     @param attr_dict: names of an attribute in powerfactory and in pandapower
     @return:
     """
@@ -2438,7 +2438,7 @@ def create_sgen_genstat(net: pandapowerNet, item, pv_as_slack, pf_variable_p_gen
 #            sg = create_sgen_genstat(net, **params)
 #        logger.debug('created sgen with index <%d>' % sg)
 #    except Exception as err:
-#        logger.error('While creating %s.%s, error occured: %s' % (params.name, sgen_class, err))
+#        logger.error('While creating %s.%s, error occurred: %s' % (params.name, sgen_class, err))
 #        raise err
 #
 #    sgen_type = None
@@ -3932,7 +3932,7 @@ def create_zpu(net: pandapowerNet, item):
 
     logger.debug(f"params = {params}")
 
-    # create auxilary buses
+    # create auxiliary buses
     (aux_bus1,) = create_buses(
         net,
         nr_buses=1,
@@ -3973,17 +3973,17 @@ def create_zpu(net: pandapowerNet, item):
     if len(new_switch_idx) == 0:
         net.impedance.loc[xid, "from_bus"] = bus1
         net.impedance.loc[xid, "to_bus"] = bus2
-        # drop auxilary buses, not needed
+        # drop auxiliary buses, not needed
         drop_buses(net, buses=[aux_bus1, aux_bus2])
     elif len(new_switch_idx) == 1:
         sw_bus = net.switch.loc[new_switch_idx[0], "bus"]
         if sw_bus == bus1:
             net.impedance.loc[xid, "to_bus"] = bus2
-            # drop one auxilary bus, where no switch exists, not needed
+            # drop one auxiliary bus, where no switch exists, not needed
             drop_buses(net, buses=[aux_bus2])
         elif sw_bus == bus2:
             net.impedance.loc[xid, "from_bus"] = bus1
-            # drop one auxilary bus, where no switch exists, not needed
+            # drop one auxiliary bus, where no switch exists, not needed
             drop_buses(net, buses=[aux_bus1])
 
     # correct in_service of series reactor if station switch is open
@@ -4096,7 +4096,7 @@ def create_sind(net: pandapowerNet, item):
         logger.error(f"Cannot add Sind '{item.loc_name}': not connected")
         return
 
-    # create auxilary buses
+    # create auxiliary buses
     (aux_bus1,) = create_buses(
         net,
         nr_buses=1,
@@ -4136,17 +4136,17 @@ def create_sind(net: pandapowerNet, item):
     if len(new_switch_idx) == 0:
         net.impedance.loc[sind, "from_bus"] = bus1
         net.impedance.loc[sind, "to_bus"] = bus2
-        # drop auxilary buses, not needed
+        # drop auxiliary buses, not needed
         drop_buses(net, buses=[aux_bus1, aux_bus2])
     elif len(new_switch_idx) == 1:
         sw_bus = net.switch.loc[new_switch_idx[0], "bus"]
         if sw_bus == bus1:
             net.impedance.loc[sind, "to_bus"] = bus2
-            # drop one auxilary bus, where no switch exists, not needed
+            # drop one auxiliary bus, where no switch exists, not needed
             drop_buses(net, buses=[aux_bus2])
         elif sw_bus == bus2:
             net.impedance.loc[sind, "from_bus"] = bus1
-            # drop one auxilary bus, where no switch exists, not needed
+            # drop one auxiliary bus, where no switch exists, not needed
             drop_buses(net, buses=[aux_bus1])
 
     # correct in_service of series reactor if station switch is open
@@ -4173,7 +4173,7 @@ def create_scap(net: pandapowerNet, item):
         r_ohm = item.gcap / (item.gcap**2 + item.bcap**2)
         x_ohm = -item.bcap / (item.gcap**2 + item.bcap**2)
 
-        # create auxilary buses
+        # create auxiliary buses
         (aux_bus1,) = create_buses(
             net,
             nr_buses=1,
@@ -4213,17 +4213,17 @@ def create_scap(net: pandapowerNet, item):
         if len(new_switch_idx) == 0:
             net.impedance.loc[scap, "from_bus"] = bus1
             net.impedance.loc[scap, "to_bus"] = bus2
-            # drop auxilary buses, not needed
+            # drop auxiliary buses, not needed
             drop_buses(net, buses=[aux_bus1, aux_bus2])
         elif len(new_switch_idx) == 1:
             sw_bus = net.switch.loc[new_switch_idx[0], "bus"]
             if sw_bus == bus1:
                 net.impedance.loc[scap, "to_bus"] = bus2
-                # drop one auxilary bus, where no switch exists, not needed
+                # drop one auxiliary bus, where no switch exists, not needed
                 drop_buses(net, buses=[aux_bus2])
             elif sw_bus == bus2:
                 net.impedance.loc[scap, "from_bus"] = bus1
-                # drop one auxilary bus, where no switch exists, not needed
+                # drop one auxiliary bus, where no switch exists, not needed
                 drop_buses(net, buses=[aux_bus1])
 
         # correct in_service of series capacitor if station switch is open
@@ -4548,7 +4548,7 @@ def create_stactrl(net: pandapowerNet, item, top, top_all, **kwargs):
     res_element_table: str = "res_bus"
     res_element_index: list[Int] = []
     if control_mode >= 1 or item.i_droop:  # droop control
-        # q_control_cubicle = item.p_cub if control_mode == 1 else item.pQmeas #Feld #pqmeas if V_ctrl and droop
+        # q_control_cubicle = item.p_cub if control_mode == 1 else item.pQmeas #Field #pqmeas if V_ctrl and droop
         q_control_cubicle = item.p_cub if control_mode != 0 else item.pQmeas  # item.p_cub if other mode and droop?
         if q_control_cubicle is None:
             logger.info(f"Input Element of Controller {item.loc_name} is missing, skipping")
