@@ -192,12 +192,14 @@ def _run_ac_pf_without_qlims_enforced(ppci, options):
             use_lightsim2grid = False
 
     # run the newton power flow
+    run_pandapower = True
     if use_lightsim2grid and newton_ls is not None:
         lightsim_options = {**options, "tolerance_mva": options["tolerance"]}
         V, success, iterations, J, Vm_it, Va_it = newton_ls(Ybus.tocsc(), Sbus, V0, ref, pv, pq, ppci, lightsim_options)
         T = None
         r_theta_kelvin_per_mw = None
-    else:
+        run_pandapower = use_lightsim2grid == "auto" and not success
+    if run_pandapower:
         V, success, iterations, J, Vm_it, Va_it, r_theta_kelvin_per_mw, T = newtonpf(
             Ybus, Sbus, V0, ref, pv, pq, ppci, options, makeYbus
         )

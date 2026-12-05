@@ -81,7 +81,7 @@ When lightsim2grid is Not Supported
 
 If any of the above conditions are not met, lightsim2grid cannot be used. In such cases:
 
-* If lightsim2grid='auto' (default), the fallback to the standard pandapower implementation occurs without a detailed message.
+* If lightsim2grid='auto' (default), pandapower uses its own solver when LightSim2Grid is incompatible or fails to converge.
 * If lightsim2grid=True is explicitly set, an appropriate error or warning is raised or logged, depending on the condition.
 
 Common Limitations of lightsim2grid
