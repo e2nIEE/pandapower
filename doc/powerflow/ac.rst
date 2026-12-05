@@ -92,6 +92,7 @@ lightsim2grid does not currently support:
 * Algorithms other than Newton-Raphson
 * Voltage-dependent loads
 * Multiple slack buses without distributed slack
+* Distributed slack with nonzero weights on buses that are not reference buses
 * Grids containing any of the following advanced elements:
 
     * Controllable shunts (SVC, SSC, VSC)

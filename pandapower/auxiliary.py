@@ -81,9 +81,12 @@ from pandapower.pypower.idx_vsc import (
     VSC_STATUS,
 )
 
-if find_spec("lightsim2gird") is not None:
+try:
+    from lightsim2grid.newtonpf import newtonpf_new as newton_ls
+
     lightsim2grid_available = True
-else:
+except ImportError:
+    newton_ls = None
     lightsim2grid_available = False
 
 import logging
@@ -2012,9 +2015,11 @@ def _init_runpp_options(
     ):
         voltage_depend_loads = False
 
-    lightsim2grid = _check_lightsim2grid_compatibility(
+    overrule_options.pop("lightsim2grid", None)
+    if not _check_lightsim2grid_compatibility(
         net, lightsim2grid, voltage_depend_loads, algorithm, distributed_slack, tdpf
-    )
+    ):
+        lightsim2grid = False
 
     ac = True
     mode: Final = "pf"

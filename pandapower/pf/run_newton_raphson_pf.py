@@ -5,6 +5,7 @@
 from time import perf_counter
 
 from numpy import (
+    abs,
     any,
     argmax,
     int32,
@@ -18,7 +19,7 @@ from numpy import (
     flatnonzero as find,
 )
 
-from pandapower.auxiliary import version_check
+from pandapower.auxiliary import newton_ls, version_check
 from pandapower.pf.ppci_variables import _get_pf_variables_from_ppci, _store_results_from_pf_in_ppci
 from pandapower.pf.run_dc_pf import _run_dc_pf
 from pandapower.pypower.bustypes import bustypes
@@ -40,11 +41,6 @@ try:
     numba_installed = True
 except ImportError:
     numba_installed = False
-
-try:
-    from lightsim2grid.newtonpf import newtonpf_new as newton_ls
-except ImportError:
-    newton_ls = None
 
 
 def _run_newton_raphson_pf(ppci, options):
@@ -186,9 +182,19 @@ def _run_ac_pf_without_qlims_enforced(ppci, options):
     # compute complex bus power injections [generation - load]
     Sbus = _get_Sbus(ppci, options["recycle"])
 
+    use_lightsim2grid = options["lightsim2grid"]
+    if use_lightsim2grid and options["distributed_slack"]:
+        # LightSim2Grid requires nonzero slack weights to belong to reference buses.
+        weighted_buses = find(abs(bus[:, SL_FAC_BUS]) > 1e-7)
+        if setdiff1d(weighted_buses, ref).size:
+            if use_lightsim2grid != "auto":
+                raise NotImplementedError("LightSim2Grid requires slack weights to be assigned to reference buses.")
+            use_lightsim2grid = False
+
     # run the newton power flow
-    if options["lightsim2grid"]:
-        V, success, iterations, J, Vm_it, Va_it = newton_ls(Ybus.tocsc(), Sbus, V0, ref, pv, pq, ppci, options)
+    if use_lightsim2grid and newton_ls is not None:
+        lightsim_options = {**options, "tolerance_mva": options["tolerance"]}
+        V, success, iterations, J, Vm_it, Va_it = newton_ls(Ybus.tocsc(), Sbus, V0, ref, pv, pq, ppci, lightsim_options)
         T = None
         r_theta_kelvin_per_mw = None
     else:

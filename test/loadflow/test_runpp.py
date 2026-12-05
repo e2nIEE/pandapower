@@ -1050,8 +1050,8 @@ def test_pvpq_lookup():
 
 def test_get_internal():
     net = example_simple()
-    # for Newton raphson
-    runpp(net)
+    # Compare with the Jacobian from the pandapower Newton-Raphson implementation.
+    runpp(net, lightsim2grid=False)
     J_intern = net._ppc["internal"]["J"]
 
     ppc = net._ppc
