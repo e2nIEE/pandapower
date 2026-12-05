@@ -235,9 +235,10 @@ def test_two_gens():
 
 
 @pytest.mark.skipif(not lightsim2grid_available, reason="lightsim2grid is not installed")
-def test_lightsim2grid_distributed_slack_with_pv_participant():
+@pytest.mark.parametrize("slack_weight", [2, 1e-8])
+def test_lightsim2grid_distributed_slack_with_pv_participant(slack_weight):
     net = small_example_grid()
-    create_gen(net, 2, 200, 1.0, slack_weight=2)
+    create_gen(net, 2, 200, 1.0, slack_weight=slack_weight)
     runpp(net, distributed_slack=True, lightsim2grid=False)
     expected_p_mw = net.res_gen.p_mw.copy()
 

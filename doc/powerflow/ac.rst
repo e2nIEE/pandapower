@@ -75,6 +75,7 @@ lightsim2grid is supported if all the following conditions are met:
     * DC elements, including DC buses (bus_dc) or DC lines (line_dc).
 
 6. Temperature-Dependent Power Flow is not requested (tdpf=False).
+7. Voltage iteration logging is disabled (v_debug=False).
 
 When lightsim2grid is Not Supported
 ```````````````````````````````````````
@@ -93,6 +94,7 @@ lightsim2grid does not currently support:
 * Voltage-dependent loads
 * Multiple slack buses without distributed slack
 * Distributed slack with nonzero weights on buses that are not reference buses
+* Voltage iteration logging (v_debug=True)
 * Grids containing any of the following advanced elements:
 
     * Controllable shunts (SVC, SSC, VSC)

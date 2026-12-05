@@ -5,7 +5,6 @@
 from time import perf_counter
 
 from numpy import (
-    abs,
     any,
     argmax,
     int32,
@@ -185,7 +184,7 @@ def _run_ac_pf_without_qlims_enforced(ppci, options):
     use_lightsim2grid = options["lightsim2grid"]
     if use_lightsim2grid and options["distributed_slack"]:
         # LightSim2Grid requires nonzero slack weights to belong to reference buses.
-        weighted_buses = find(abs(bus[:, SL_FAC_BUS]) > 1e-7)
+        weighted_buses = find(bus[:, SL_FAC_BUS])
         if setdiff1d(weighted_buses, ref).size:
             if use_lightsim2grid != "auto":
                 raise NotImplementedError("LightSim2Grid requires slack weights to be assigned to reference buses.")

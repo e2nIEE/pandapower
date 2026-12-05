@@ -1834,6 +1834,27 @@ def test_lightsim2grid_option_basic():
 
 
 @pytest.mark.skipif(not lightsim2grid_available, reason="lightsim2grid is not installed")
+def test_lightsim2grid_voltage_iteration_debug():
+    net = example_simple()
+    runpp(net, v_debug=True)
+    assert net._ppc["internal"]["Vm_it"].ndim == 2
+    assert net._ppc["internal"]["Va_it"].ndim == 2
+    with pytest.raises(NotImplementedError, match="v_debug"):
+        runpp(net, lightsim2grid=True, v_debug=True)
+
+    set_user_pf_options(net, lightsim2grid=True, v_debug=True)
+    with pytest.raises(NotImplementedError, match="v_debug"):
+        runpp(net)
+
+    runpp(net, lightsim2grid="auto")
+    assert net._ppc["internal"]["Vm_it"].ndim == 2
+    assert net._ppc["internal"]["Va_it"].ndim == 2
+
+    runpp(net, v_debug=False)
+    assert net._options["lightsim2grid"] is True
+
+
+@pytest.mark.skipif(not lightsim2grid_available, reason="lightsim2grid is not installed")
 def test_lightsim2grid_option():
     # voltage_depend_loads=True will always disable lightsim2grid so it is set to false for all tests
     # basic usage
