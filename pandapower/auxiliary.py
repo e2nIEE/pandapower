@@ -81,9 +81,12 @@ from pandapower.pypower.idx_vsc import (
     VSC_STATUS,
 )
 
-if find_spec("lightsim2gird") is not None:
+try:
+    from lightsim2grid.newtonpf import newtonpf_new as newton_ls
+
     lightsim2grid_available = True
-else:
+except ImportError:
+    newton_ls = None
     lightsim2grid_available = False
 
 import logging
@@ -1372,6 +1375,8 @@ def _check_lightsim2grid_compatibility(
     algorithm: Literal["nr", "iwamoto_nr", "bfsw", "gs", "fdxb", "fdbx"],
     distributed_slack: bool,
     tdpf: bool,
+    *,
+    v_debug: bool = False,
 ) -> bool:
     r"""
     Implement some checks to decide whether the package lightsim2grid can be used. These checks are
@@ -1398,6 +1403,10 @@ def _check_lightsim2grid_compatibility(
         if lightsim2grid == "auto":
             return False
         raise NotImplementedError("option 'lightsim2grid' is True and voltage-dependent loads detected.")
+    if v_debug:
+        if lightsim2grid == "auto":
+            return False
+        raise NotImplementedError("LightSim2Grid does not support voltage iteration logging (v_debug=True).")
     n_slacks = int(net.ext_grid["in_service"].astype(bool).sum()) + int(
         (net.gen["slack"].astype(bool) & net.gen["in_service"].astype(bool)).sum()
     )
@@ -2012,9 +2021,11 @@ def _init_runpp_options(
     ):
         voltage_depend_loads = False
 
-    lightsim2grid = _check_lightsim2grid_compatibility(
-        net, lightsim2grid, voltage_depend_loads, algorithm, distributed_slack, tdpf
-    )
+    overrule_options.pop("lightsim2grid", None)
+    if not _check_lightsim2grid_compatibility(
+        net, lightsim2grid, voltage_depend_loads, algorithm, distributed_slack, tdpf, v_debug=v_debug
+    ):
+        lightsim2grid = False
 
     ac = True
     mode: Final = "pf"

@@ -1050,8 +1050,8 @@ def test_pvpq_lookup():
 
 def test_get_internal():
     net = example_simple()
-    # for Newton raphson
-    runpp(net)
+    # Compare with the Jacobian from the pandapower Newton-Raphson implementation.
+    runpp(net, lightsim2grid=False)
     J_intern = net._ppc["internal"]["J"]
 
     ppc = net._ppc
@@ -1831,6 +1831,27 @@ def test_lightsim2grid_option_basic():
     net = simple_four_bus_system()
     runpp(net, voltage_depend_loads=False)
     assert not net._options["lightsim2grid"]
+
+
+@pytest.mark.skipif(not lightsim2grid_available, reason="lightsim2grid is not installed")
+def test_lightsim2grid_voltage_iteration_debug():
+    net = example_simple()
+    runpp(net, v_debug=True)
+    assert net._ppc["internal"]["Vm_it"].ndim == 2
+    assert net._ppc["internal"]["Va_it"].ndim == 2
+    with pytest.raises(NotImplementedError, match="v_debug"):
+        runpp(net, lightsim2grid=True, v_debug=True)
+
+    set_user_pf_options(net, lightsim2grid=True, v_debug=True)
+    with pytest.raises(NotImplementedError, match="v_debug"):
+        runpp(net)
+
+    runpp(net, lightsim2grid="auto")
+    assert net._ppc["internal"]["Vm_it"].ndim == 2
+    assert net._ppc["internal"]["Va_it"].ndim == 2
+
+    runpp(net, v_debug=False)
+    assert net._options["lightsim2grid"] is True
 
 
 @pytest.mark.skipif(not lightsim2grid_available, reason="lightsim2grid is not installed")
