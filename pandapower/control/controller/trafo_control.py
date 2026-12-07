@@ -73,7 +73,7 @@ class TrafoController(Controller):
 
     def initialize_control(self, net):
         # in case changes applied to net in the meantime:
-        # the update occurs in case the in_service parameter of tranformers is changed in the meantime
+        # the update occurs in case the in_service parameter of transformers is changed in the meantime
         # update valid trafo and bus
         # update trafo tap parameters
         # we assume side does not change after the controller is created

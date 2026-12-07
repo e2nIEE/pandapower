@@ -59,7 +59,7 @@ def draw_layers(
     Parameters:
         traces: list of dicts which correspond to plotly traces
         generated using: `create_bus_trace`, `create_line_trace`, `create_trafo_trace`
-        num_layers (int, 0): Used for nameing the file if filename is not set.
+        num_layers (int, 0): Used for naming the file if filename is not set.
         on_map (bool, False): enables using mapbox plot in plotly
         map_style (str, 'basic'): enables using mapbox plot in plotly
             - 'streets'

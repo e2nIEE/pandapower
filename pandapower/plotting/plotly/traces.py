@@ -581,7 +581,7 @@ def _create_branch_trace(
         branch_element (str, "line"): name of the branch element in the net. In a pandapower net, this is always "line"
         separator_element (str, "switch"): name of the separator element in the net. In a pandapower net, this is always
             "switch"
-        node_element (str, "bus"): name of the node element in the net. In a pandapower net, this is alwas "bus"
+        node_element (str, "bus"): name of the node element in the net. In a pandapower net, this is always "bus"
             (net.bus)
     """
     if not PLOTLY_INSTALLED:

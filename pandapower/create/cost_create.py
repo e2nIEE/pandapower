@@ -66,7 +66,7 @@ def create_pwl_cost(
         The unique ID of created cost entry
 
     Raises:
-        UserWarning: if check is enabled and the element has a cost accociated
+        UserWarning: if check is enabled and the element has a cost associated
 
     Example:
         The cost function is given by the x-values p1 and p2 with the slope m between those points.\
@@ -123,7 +123,7 @@ def create_pwl_costs(
         The unique ID of created cost entry
 
     Raises:
-        UserWarning: if check is enabled and the element has a cost accociated
+        UserWarning: if check is enabled and the element has a cost associated
 
     Example:
         The cost function is given by the x-values p1 and p2 with the slope m between those points.\
@@ -204,7 +204,7 @@ def create_poly_cost(
         The unique ID of created cost entry
 
     Raises:
-        UserWarning: if check is enabled and the element has a cost accociated
+        UserWarning: if check is enabled and the element has a cost associated
 
     Example:
         The polynomial cost function is given by the linear and quadratic cost coefficients.
@@ -282,7 +282,7 @@ def create_poly_costs(
         The unique ID of created cost entry
 
     Raises:
-        UserWarning: if check is enabled and the element has a cost accociated
+        UserWarning: if check is enabled and the element has a cost associated
 
     Example:
         The polynomial cost function is given by the linear and quadratic cost coefficients.
