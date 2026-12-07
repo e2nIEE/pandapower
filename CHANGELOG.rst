@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] short-circuit calculation: the thermal equivalent short-circuit current ``ith_ka`` (bus and branch results) was calculated with a fixed frequency of 50 Hz. It now uses the network frequency ``net.f_hz``, as the peak current with ``kappa_method="C"`` already does. On 60 Hz networks ``ith_ka`` was too high, by up to about 3 % for short ``tk_s`` (#3337)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
