@@ -146,7 +146,7 @@ def add_ext_grids_to_boundaries(
                         is2small = net.impedance[col].abs() < 5e-6
                         changes |= is2small.any()
                         sign = np.sign(net.impedance[col].values[is2small])
-                        net.impedance[col].loc[is2small] = sign * 5e-6
+                        net.impedance.loc[is2small, col] = sign * 5e-6
                     if changes:
                         try:
                             runpp_fct(net, calculate_voltage_angles=calc_volt_angles, max_iteration=100, **kwargs)
@@ -170,7 +170,7 @@ def add_ext_grids_to_boundaries(
 
         va = net.res_bus.va_degree.loc[slack_buses]
         va_ave = va.sum() / va.shape[0]
-        net.ext_grid.va_degree.loc[add_eg] -= va_ave
+        net.ext_grid.loc[add_eg, "va_degree"] -= va_ave
         runpp_fct(net, calculate_voltage_angles=calc_volt_angles, max_iteration=100, **kwargs)
     return orig_slack_gens
 
