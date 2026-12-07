@@ -14,9 +14,11 @@ from pandapower.create import (
     create_load,
     create_measurement,
     create_sgen,
+    create_shunt,
     create_switch,
     create_transformer,
     create_transformer3w,
+    create_ward,
 )
 from pandapower.estimation import chi2_analysis, estimate, remove_bad_data
 from pandapower.file_io import from_json
@@ -1048,6 +1050,61 @@ def test_net_oos_line():
 
     if not estimate(net, tolerance=1e-6, zero_injection=None)["success"]:
         raise AssertionError("Estimation failed!")
+
+
+def test_shunt_out_of_service_and_multiple_per_bus():
+    net = pandapowerNet(name="test_shunt_results")
+    b0, b1 = create_buses(net, 2, 20.0)
+    create_ext_grid(net, b0, vm_pu=1.0)
+    create_lines(
+        net,
+        b0,
+        b1,
+        1.0,
+        line_params={"r_ohm_per_km": 0.1, "x_ohm_per_km": 0.2, "c_nf_per_km": 0.0, "max_i_ka": 1.0},
+    )
+    create_load(net, b1, p_mw=1.0, q_mvar=0.5)
+    create_shunt(net, b1, p_mw=0.1, q_mvar=-2.0, in_service=True)
+    create_shunt(net, b1, p_mw=0.3, q_mvar=-3.0, in_service=True)
+    create_shunt(net, b1, p_mw=0.2, q_mvar=-4.0, in_service=False)
+    runpp(net)
+
+    create_measurement(net, "v", "bus", net.res_bus.at[b0, "vm_pu"], 0.001, b0)
+    create_measurement(net, "v", "bus", net.res_bus.at[b1, "vm_pu"], 0.001, b1)
+    create_measurement(net, "p", "line", net.res_line.at[0, "p_from_mw"], 0.001, 0, side="from")
+    create_measurement(net, "q", "line", net.res_line.at[0, "q_from_mvar"], 0.001, 0, side="from")
+
+    assert estimate(net, tolerance=1e-8, zero_injection=None)["success"]
+    assert np.allclose(net.res_bus_est.p_mw.values, net.res_bus.p_mw.values, atol=1e-6)
+    assert np.allclose(net.res_bus_est.q_mvar.values, net.res_bus.q_mvar.values, atol=1e-6)
+    assert np.allclose(net.res_shunt_est.p_mw.values, net.res_shunt.p_mw.values, atol=1e-6)
+    assert np.allclose(net.res_shunt_est.q_mvar.values, net.res_shunt.q_mvar.values, atol=1e-6)
+
+
+def test_ward_out_of_service_and_multiple_per_bus():
+    net = pandapowerNet(name="test_ward_results")
+    b0, b1 = create_buses(net, 2, 20.0)
+    create_ext_grid(net, b0, vm_pu=1.0)
+    create_lines(
+        net,
+        b0,
+        b1,
+        1.0,
+        line_params={"r_ohm_per_km": 0.1, "x_ohm_per_km": 0.2, "c_nf_per_km": 0.0, "max_i_ka": 1.0},
+    )
+    create_ward(net, b1, ps_mw=0.0, qs_mvar=0.0, pz_mw=0.5, qz_mvar=1.0, in_service=True)
+    create_ward(net, b1, ps_mw=0.0, qs_mvar=0.0, pz_mw=0.4, qz_mvar=0.8, in_service=True)
+    create_ward(net, b1, ps_mw=0.0, qs_mvar=0.0, pz_mw=2.0, qz_mvar=3.0, in_service=False)
+    runpp(net)
+
+    create_measurement(net, "v", "bus", net.res_bus.at[b0, "vm_pu"], 0.001, b0)
+    create_measurement(net, "v", "bus", net.res_bus.at[b1, "vm_pu"], 0.001, b1)
+    create_measurement(net, "p", "line", net.res_line.at[0, "p_from_mw"], 0.001, 0, side="from")
+    create_measurement(net, "q", "line", net.res_line.at[0, "q_from_mvar"], 0.001, 0, side="from")
+
+    assert estimate(net, tolerance=1e-8, zero_injection=None)["success"]
+    assert np.allclose(net.res_bus_est.p_mw.values, net.res_bus.p_mw.values, atol=1e-6)
+    assert np.allclose(net.res_bus_est.q_mvar.values, net.res_bus.q_mvar.values, atol=1e-6)
 
 
 def r(v=0.03):
