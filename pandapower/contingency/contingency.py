@@ -558,6 +558,34 @@ def get_element_limits(net: pandapowerNet) -> dict:
     return element_limits
 
 
+def _get_constrained_results(element: str, limit: dict, contingency_results: dict) -> tuple[dict, NDArray[np.intp]]:
+    """
+    Get the contingency results of an element type and the positions of its constrained elements in these results
+
+    Parameters:
+        element: the element type, e.g. "line"
+        limit: the extracted limits of the element type, see :func:`get_element_limits`
+        contingency_results: the contingency results, see :func:`run_contingency`
+
+    Returns:
+        the contingency results of the element type and the position of each index of limit["index"] in them
+
+    Raises:
+        ValueError: if the results of the element type or of constrained elements are missing
+    """
+    if element not in contingency_results:
+        raise ValueError(f"Missing contingency results for constrained {element} elements")
+    results = contingency_results[element]
+    positions = pd.Index(results["index"]).get_indexer(limit["index"])
+    missing = positions < 0
+    if np.any(missing):
+        raise ValueError(
+            f"Missing contingency results for constrained {element} elements with index "
+            f"{np.asarray(limit['index'])[missing].tolist()}"
+        )
+    return results, positions
+
+
 def check_elements_within_limits(
     element_limits: dict,
     contingency_results: dict,
@@ -585,12 +613,7 @@ def check_elements_within_limits(
         ValueError: if a constraint is missing
     """
     for element, limit in element_limits.items():
-        if element not in contingency_results:
-            raise ValueError(f"Missing contingency results for constrained {element} elements")
-        values = contingency_results[element]
-        positions = pd.Index(values["index"]).get_indexer(limit["index"])
-        if np.any(positions < 0):
-            raise ValueError(f"A constrained {element} element is missing from contingency results")
+        values, positions = _get_constrained_results(element, limit, contingency_results)
         if "max_temperature_degree_celsius" in limit and "temperature_degree_celsius" in values:
             if np.any(
                 values["temperature_degree_celsius"][positions] > limit["max_temperature_degree_celsius"] + branch_tol
@@ -648,29 +671,37 @@ def report_contingency_results(
     """
     Print log messages for elements with violations of limits
 
+    The limits are applied as in :func:`check_elements_within_limits`: only elements with extracted constraints are
+    reported, matched to the contingency results by their index, and temperatures are compared with the maximum
+    temperature limits, not with the loading limits.
+
     Parameters:
         element_limits:
         contingency_results:
         branch_tol: tolerance for branch results
         bus_tol: tolerance for bus results
+
+    Raises:
+        ValueError: if the results of constrained elements are missing
     """
-    for element, results in contingency_results.items():
-        limit = element_limits[element]
-        index = _get_sub_index(results["index"], limit["index"])
+    for element, limit in element_limits.items():
+        results, positions = _get_constrained_results(element, limit, contingency_results)
+        tol = bus_tol if element == "bus" else branch_tol
         for var, val in results.items():
-            tol = bus_tol if element == "bus" else branch_tol
-            if var == "index":
+            if var == "index" or "cause" in var:
                 continue
-            if "min" in var:
-                mask = val[index] < limit["min_limit_nminus1"] - tol
-                _log_violation(element, var, val[index], limit["index"], mask)
-            elif "max" in var:
-                mask = val[index] > limit["max_limit_nminus1"] + tol
-                _log_violation(element, var, val[index], limit["index"], mask)
-            elif "cause" in var:
-                continue
+            if "temperature" in var:
+                # as in check_elements_within_limits, temperatures only have an upper limit: the
+                # min_temperature_degree_celsius of get_element_limits is the negated maximum
+                max_key, min_key = "max_temperature_degree_celsius", None
+            elif var.startswith(("max_", "min_")):  # extreme values of the N-1 cases
+                max_key, min_key = "max_limit_nminus1", "min_limit_nminus1"
             else:
-                mask_max = val[index] > limit["max_limit"] + tol
-                _log_violation(element, var, val[index], limit["index"], mask_max)
-                mask_min = val[index] < limit["min_limit"] - tol
-                _log_violation(element, var, val[index], limit["index"], mask_min)
+                max_key, min_key = "max_limit", "min_limit"
+            constrained_val = val[positions]
+            if not var.startswith("min_") and max_key in limit:
+                mask = constrained_val > limit[max_key] + tol
+                _log_violation(element, var, constrained_val, limit["index"], mask)
+            if not var.startswith("max_") and min_key in limit:
+                mask = constrained_val < limit[min_key] - tol
+                _log_violation(element, var, constrained_val, limit["index"], mask)
