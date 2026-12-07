@@ -84,10 +84,10 @@ def _pd2ppc_zero(net: pandapowerNet, k_st, sequence=0):
     _build_branch_ppc_zero(net, ppc, k_st)
     _build_branch_dc_ppc(net, ppc)  # needed for shape reasons
 
-    # adds auxilary buses for open switches at branches
+    # adds auxiliary buses for open switches at branches
     _switch_branches(net, ppc)
 
-    # add auxilary buses for out of service buses at in service lines.
+    # add auxiliary buses for out of service buses at in service lines.
     # Also sets lines out of service if they are connected to two out of service buses
     _branches_with_oos_buses(net, ppc)
     if hasattr(net, "_isolated_buses"):

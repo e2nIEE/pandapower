@@ -2,7 +2,7 @@ import pandas as pd
 import pandera.pandas as pa
 
 # TODO: to discuss whole concept
-# TODO: whats required and whats not ?
+# TODO: what's required and what's not ?
 
 _side_allowed = {"line": ["from", "to"], "trafo": ["hv", "lv"], "trafo3w": ["hv", "mv", "lv"]}
 

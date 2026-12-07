@@ -34,7 +34,7 @@ def get_estimator(base_class, estimator_name):
 
 class BaseEstimatorIRWLS(BaseAlgebra):
     def __init__(self, eppci: ExtendedPPCI, **hyperparameters):
-        # Initilize BaseAlgebra object for calculation of relevant matrix
+        # Initialize BaseAlgebra object for calculation of relevant matrix
         super().__init__(eppci)
 
     def create_phi(self, E):  # pragma: no cover

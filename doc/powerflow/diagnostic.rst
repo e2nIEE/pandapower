@@ -6,7 +6,7 @@ debugging difficult, annoying and time consuming.
 To help with that, a range of diagnostic functions can automatically check pandapower networks for the most common
 issues leading to errors.
 
-For convienience a function is provided that creates the Diagnostic object and runs the diagnostic.
+For convenience a function is provided that creates the Diagnostic object and runs the diagnostic.
 
 .. autofunction:: pandapower.diagnostic.diagnostic_helpers.diagnostic
 

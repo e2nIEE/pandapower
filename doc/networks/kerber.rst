@@ -282,7 +282,7 @@ The Kerber extreme networks are categorized into two groups:
 
 
 
-.. note:: Note that all Kerber exteme networks (no matter what type / territory) consist of various branches, linetypes or line length.
+.. note:: Note that all Kerber extreme networks (no matter what type / territory) consist of various branches, linetypes or line length.
 
 
 

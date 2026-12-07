@@ -270,7 +270,7 @@ def _make_ptdf_ppci(net: pandapowerNet, using_sparse_solver, result_side, branch
     # Select subnet areas
     slack_df, pp_area_bus_mapping = get_dist_slack(net)
     _, ppci = _pd2ppc(net)
-    # Make PTDF of the ppci data stucture
+    # Make PTDF of the ppci data structure
     ppci_slack_mask_with_prio = get_ppci_dist_slack(net, ppci, slack_df)
     if len(pp_area_bus_mapping) > 1:
         ptdf_ppci = make_ptdf_multi_area(
@@ -388,7 +388,7 @@ def run_ptdf(
     # ToDo: Check distributed slack option here
     if perturb:  # or not distributed_slack:
         # if not distributed_slack:
-        #     logger.info("distributed_slack deactivated! Distirbuted slacks are used as Vref! Only Perturb Possible")
+        #     logger.info("distributed_slack deactivated! Distributed slacks are used as Vref! Only Perturb Possible")
         ptdf = _get_ptdf_perturb(
             net, source_bus=source_bus, result_side=result_side, distributed_slack=distributed_slack
         )
