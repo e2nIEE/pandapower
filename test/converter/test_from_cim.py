@@ -75,7 +75,7 @@ def fullgrid_v3():
 
     cgmes_files = [os.path.join(folder_path, "CGMES_v3.0_FullGrid-Merged_v3.0.2.zip")]
 
-    return from_cim(file_list=cgmes_files)
+    return from_cim(file_list=cgmes_files, cgmes_version="3.0")
 
 
 @pytest.fixture(scope="module")
@@ -960,6 +960,33 @@ def test_fullgrid_trafo(fullgrid_v2):
     assert element_2["OperationalLimitType.acceptableDuration_hv"].item() == pytest.approx(10.0, abs=0.000001)
     assert element_2["OperationalLimitType.acceptableDuration_lv"].item() == pytest.approx(10.0, abs=0.000001)
 
+def test_fullgrid_trafo_symmetrical_pst(fullgrid_v2):
+    element = fullgrid_v2.trafo[fullgrid_v2.trafo["origin_id"] == "_cb665311-eab4-ed45-b0f8-9867fc13de9d"]
+    assert len(element.index) == 1
+    assert element["tapchanger_class"].item() == "PhaseTapChangerSymmetrical"
+    assert element["tapchanger_id"].item() == "_752f0335-af17-1348-850f-2b4062f5f4a1"
+    assert element["tap_changer_type"].item() == "Symmetrical"
+    assert element["tap_side"].item() == "hv"
+    assert element["tap_neutral"].item() == pytest.approx(5.0, abs=0.000001)
+    assert element["tap_min"].item() == pytest.approx(1.0, abs=0.000001)
+    assert element["tap_max"].item() == pytest.approx(9.0, abs=0.000001)
+    assert element["tap_pos"].item() == pytest.approx(6.0, abs=0.000001)
+    assert element["tap_step_percent"].item() == pytest.approx(1.25, abs=0.000001)
+    assert element["tap_step_degree"].item() == pytest.approx(90.0, abs=0.000001)
+
+def test_fullgrid_trafo_asymmetrical_pst(fullgrid_v2):
+    element = fullgrid_v2.trafo[fullgrid_v2.trafo["origin_id"] == "_a708c3bc-465d-4fe7-b6ef-6fa6408a62b0"]
+    assert len(element.index) == 1
+    assert element["tapchanger_class"].item() == "PhaseTapChangerAsymmetrical"
+    assert element["tapchanger_id"].item() == "_6ebbef67-3061-4236-a6fd-6ccc4595f6c3"
+    assert element["tap_changer_type"].item() == "Ratio"
+    assert element["tap_side"].item() == "hv"
+    assert element["tap_neutral"].item() == pytest.approx(13.0, abs=0.000001)
+    assert element["tap_min"].item() == pytest.approx(1.0, abs=0.000001)
+    assert element["tap_max"].item() == pytest.approx(25.0, abs=0.000001)
+    assert element["tap_pos"].item() == pytest.approx(10.0, abs=0.000001)
+    assert element["tap_step_percent"].item() == pytest.approx(1.25, abs=0.000001)
+    assert element["tap_step_degree"].item() == pytest.approx(90.0, abs=0.000001)
 
 def test_fullgrid_trafo_spline(fullgrid_v2_spline):
     assert "trafo_characteristic_spline" in fullgrid_v2_spline
@@ -1893,16 +1920,46 @@ def test_sv_mapping():
     assert net.trafo.loc[net.trafo["origin_id"] == "_trafo1", "tap_pos"].item() == pytest.approx(12.0, abs=0.000001)
 
 
-def test_fullgrid_cgmes3_lines():
+def test_fullgrid_cgmes3_lines(fullgrid_v3):
     # issue #3322: ACLineSegments get Equipment.inService as cim:Equipment in the SSH profile
-    folder_path = os.path.join(test_path, "test_files", "example_cim")
-    cgmes_files = [os.path.join(folder_path, "CGMES_v3.0_FullGrid-Merged_v3.0.2.zip")]
+    assert len(fullgrid_v3.line.index) == 11
+    assert fullgrid_v3.line["in_service"].notna().all()
+    assert fullgrid_v3.line["in_service"].all()
 
-    net = from_cim(file_list=cgmes_files, cgmes_version="3.0")
+def test_fullgrid_cgmes3_dclines(fullgrid_v3):
+    # issue #3322: DCLineSegments get Equipment.inService as cim:Equipment in the SSH profile
+    assert len(fullgrid_v3.dcline.index) == 2
+    assert fullgrid_v3.dcline["in_service"].notna().all()
+    assert fullgrid_v3.dcline["in_service"].all()
 
-    assert len(net.line.index) == 11
-    assert net.line["in_service"].notna().all()
-    assert net.line["in_service"].all()
+    element_0 = fullgrid_v3.dcline[
+        fullgrid_v3.dcline["origin_id"] == "_2710bbc2-79d7-44eb-821c-7f5390d1f0df"
+    ]
+    assert element_0["name"].item() == "LDC-1230531185"
+    assert element_0["description"].item() == "LDC-1230531185"
+    assert fullgrid_v3.bus.iloc[element_0["from_bus"].item()]["origin_id"] == "_ee9fd077-8248-4bf4-a8d5-0844a5539a14"
+    assert fullgrid_v3.bus.iloc[element_0["to_bus"].item()]["origin_id"] == "_c2795549-c17e-4131-8575-581918c58e8c"
+    assert element_0["p_mw"].item() == pytest.approx(100.0, abs=0.000001)
+    assert element_0["loss_percent"].item() == pytest.approx(0.0, abs=0.000001)
+    assert element_0["loss_mw"].item() == pytest.approx(50.0, abs=0.000001)
+    assert element_0["vm_from_pu"].item() == pytest.approx(0.9709443099273607, abs=0.000001)
+    assert element_0["vm_to_pu"].item() == pytest.approx(1.0653753026634383, abs=0.000001)
+    assert element_0["in_service"].item()
+    assert element_0["origin_class"].item() == "DCLineSegment"
+    assert element_0["terminal_from"].item() == "_4dd077d5-c166-4699-baeb-2220f706002b"
+    assert element_0["terminal_to"].item() == "_11f04fbd-68fa-40f4-90c8-895443fc13b8"
+
+    element_1 = fullgrid_v3.dcline[
+        fullgrid_v3.dcline["origin_id"] == "_9d5adc7a-b895-45b4-a6a6-738bfbda0422"
+    ]
+    assert element_1["name"].item() == "LDC-1230816355"
+    assert fullgrid_v3.bus.iloc[element_1["from_bus"].item()]["origin_id"] == "_a0101413-5457-41e0-9630-6d98ea6a8bf3"
+    assert fullgrid_v3.bus.iloc[element_1["to_bus"].item()]["origin_id"] == "_a906ab69-b9c1-41b3-9a12-f4b3a85f72e8"
+    assert element_1["p_mw"].item() == pytest.approx(120.0, abs=0.000001)
+    assert element_1["loss_mw"].item() == pytest.approx(0.0, abs=0.000001)
+    assert element_1["vm_from_pu"].item() == pytest.approx(1.0, abs=0.000001)
+    assert element_1["vm_to_pu"].item() == pytest.approx(1.0, abs=0.000001)
+    assert element_1["in_service"].item()
 
 
 if __name__ == "__main__":
