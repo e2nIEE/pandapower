@@ -3,11 +3,20 @@ import os
 import pandas as pd
 import pytest
 
+from pandapower.auxiliary import LoadflowNotConverged
 from pandapower.control import ConstControl
-from pandapower.create import create_buses, create_dcline, create_transformer, create_transformer3w
+from pandapower.create import (
+    create_buses,
+    create_dcline,
+    create_gen,
+    create_impedance,
+    create_transformer,
+    create_transformer3w,
+)
 from pandapower.grid_equivalents.auxiliary import (
     _check_network,
     adaptation_phase_shifter,
+    add_ext_grids_to_boundaries,
     drop_internal_branch_elements,
     drop_measurements_and_controllers,
     get_boundary_vp,
@@ -144,6 +153,44 @@ def test_check_network():
     create_dcline(net, from_bus=8, to_bus=10, p_mw=1e4, loss_percent=1.2, loss_mw=25, vm_from_pu=1.01, vm_to_pu=1.02)
     _check_network(net)
     assert len(net.gen) == 6
+
+
+def _case9_with_slack_gen():
+    net = case9()
+    ext_grid = net.ext_grid.index[0]
+    slack_bus = net.ext_grid.bus.at[ext_grid]
+    create_gen(net, slack_bus, p_mw=0.0, vm_pu=net.ext_grid.vm_pu.at[ext_grid], slack=True)
+    net.ext_grid = net.ext_grid.drop(ext_grid)
+    runpp(net, calculate_voltage_angles=True)
+    return net, slack_bus
+
+
+def test_add_ext_grids_to_boundaries_adapt_va_degree():
+    net, slack_bus = _case9_with_slack_gen()
+    add_ext_grids_to_boundaries(net, [4], adapt_va_degree=True)
+    assert net.res_bus.va_degree.at[slack_bus] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_add_ext_grids_to_boundaries_increases_small_reactances():
+    net, _ = _case9_with_slack_gen()
+    (new_bus,) = create_buses(net, 1, net.bus.vn_kv.at[8])
+    impedance = create_impedance(net, 8, new_bus, 0.01, 0.01, net.sn_mva, rtf_pu=0.01, xtf_pu=-1e-7)
+
+    def runpp_unless_small_reactance(net, **kwargs):
+        if (net.impedance[["xft_pu", "xtf_pu"]].abs() < 5e-6).any(axis=None):
+            net.converged = False
+            raise LoadflowNotConverged("reactance close to zero")
+        runpp(net, **kwargs)
+
+    add_ext_grids_to_boundaries(
+        net,
+        [4],
+        adapt_va_degree=True,
+        runpp_fct=runpp_unless_small_reactance,
+        allow_net_change_for_convergence=True,
+    )
+    assert net.impedance.at[impedance, "xtf_pu"] == pytest.approx(-5e-6)
+    assert net.impedance.at[impedance, "xft_pu"] == pytest.approx(0.01)
 
 
 if __name__ == "__main__":

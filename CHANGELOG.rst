@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] three writes that did nothing with pandas 3 (chained assignment under Copy-on-Write): ``create_measurements_from_analog`` of cim2pp now flips the sign of measurements with ``positiveFlowIn=False``, and ``add_ext_grids_to_boundaries`` with ``adapt_va_degree=True`` now shifts the angles of the added ext_grids so the former slack bus is at 0 degrees, and with ``allow_net_change_for_convergence=True`` raises impedance reactances below 5e-6 pu as intended
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

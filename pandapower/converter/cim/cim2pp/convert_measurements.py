@@ -105,8 +105,8 @@ class CreateMeasurements:
         # remove the PhaseVoltage measurements
         psr = psr.loc[psr.measurementType != "PhaseVoltage"]
         psr["measurement_type"] = psr.unitSymbol.map({"W": "p", "VAr": "q", "A": "i", "V": "v"})
-        # change the sign if needed
-        psr["value"].loc[~psr["positiveFlowIn"]] = psr.loc[~psr["positiveFlowIn"]]["value"] * (-1)
+        # change the sign of flow measurements if needed, positiveFlowIn does not apply to voltages
+        psr.loc[~psr["positiveFlowIn"] & psr["measurement_type"].isin(["p", "q", "i"]), "value"] *= -1
         # move the voltage measurements to the buses
         psr = pd.merge(psr, self.net.bus[["vn_kv"]], how="inner", left_on="bus", right_index=True)
         psr_v = psr.loc[psr["measurement_type"] == "v"]
