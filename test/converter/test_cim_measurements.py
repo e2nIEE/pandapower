@@ -72,3 +72,36 @@ def test_create_measurements_from_analog_flips_sign_if_positive_flow_out():
     values = net.measurement.set_index("side")["value"]
     assert values["from"] == pytest.approx(10.0)
     assert values["to"] == pytest.approx(-10.0)
+
+
+def test_create_measurements_from_analog_keeps_voltage_sign_if_positive_flow_out():
+    net = _net_with_one_line()
+    analog = pd.DataFrame(
+        {
+            "rdfId": ["analog_0"],
+            "name": ["v from"],
+            "description": [""],
+            "measurementType": ["LineToLineVoltage"],
+            "unitSymbol": ["V"],
+            "unitMultiplier": ["k"],
+            "Terminal": ["terminal_0"],
+            "PowerSystemResource": ["line_0"],
+            "positiveFlowIn": [False],
+        }
+    )
+    analog_value = pd.DataFrame(
+        {
+            "rdfId": ["value_0"],
+            "sensorAccuracy": [1.0],
+            "MeasurementValueSource": ["source_0"],
+            "Analog": ["analog_0"],
+            "value": [110.0],
+        }
+    )
+    source = pd.DataFrame({"rdfId": ["source_0"], "name": ["SCADA"]})
+    cim = {"eq": {"Analog": analog, "AnalogValue": analog_value, "MeasurementValueSource": source}}
+
+    CreateMeasurements(net, cim).create_measurements_from_analog()
+
+    assert net.measurement["measurement_type"].tolist() == ["v"]
+    assert net.measurement["value"].iloc[0] > 0
