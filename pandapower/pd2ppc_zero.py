@@ -551,9 +551,12 @@ def _add_line_sc_impedance_zero(net: pandapowerNet, ppc):
     ppc["branch"][f:t, F_BUS] = fb
     ppc["branch"][f:t, T_BUS] = tb
     ppc["branch"][f:t, BR_R] = line["r0_ohm_per_km"].values * length / baseR / parallel
-    if mode == "sc" and net["_options"]["case"] == "min":
-        # temperature correction
-        ppc["branch"][f:t, BR_R] *= _end_temperature_correction_factor(net, short_circuit=True)
+    # temperature correction, as for the positive sequence resistance in _calc_line_parameter
+    if mode == "sc":
+        if net["_options"]["case"] == "min":
+            ppc["branch"][f:t, BR_R] *= _end_temperature_correction_factor(net, short_circuit=True)
+    elif net["_options"]["consider_line_temperature"]:
+        ppc["branch"][f:t, BR_R] *= _end_temperature_correction_factor(net)
     ppc["branch"][f:t, BR_X] = line["x0_ohm_per_km"].values * length / baseR / parallel
     ppc["branch"][f:t, BR_B] = (
         2 * net["f_hz"] * math.pi * line["c0_nf_per_km"].values * 1e-9 * baseR * length * parallel
