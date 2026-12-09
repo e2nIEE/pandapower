@@ -270,7 +270,7 @@ def diagnostic(
 
     Parameters:
         net: A pandapower network
-        report_style: style of the report, that gets ouput in the console
+        report_style: style of the report, that gets output in the console
             'detailed': full report with high level of additional descriptions
             'compact'  : more compact report, containing essential information only
             'None'     : no report

@@ -124,7 +124,7 @@ def run_contingency(
             flagging. Their observed N-1 loading extrema are still reported, for example in `net.res_line`.
             "cause_element": element ("line", "trafo", "trafo3w") that causes max. loading of this element
             "cause_index": index of the element ("line", "trafo", "trafo3w") that causes max. loading of this element
-            If no valid N-1 loading was observed, these are ``None`` and ``-1``, respectively.
+            If no N-1 case contributes a loading value, the cause element is ``None`` and the cause index is ``-1``.
         contingency_evaluation_function: function to use for power flow calculation, default runpp
 
     Returns:
@@ -454,8 +454,10 @@ def _update_contingency_results(
                             contingency_results[cause_element]["causes_overloading"][
                                 contingency_results[cause_element]["index"] == cause_index
                             ] = True
-                    previous_max = contingency_results[element].get("max_loading_percent", np.nan)
-                    max_mask = valid & (np.isnan(previous_max) | (val > previous_max))
+                    previous_max = contingency_results[element].get("max_loading_percent")
+                    max_mask = (
+                        valid if previous_max is None else valid & (np.isnan(previous_max) | (val > previous_max))
+                    )
                     if np.any(max_mask):
                         contingency_results[element]["cause_index"][max_mask] = cause_index
                         contingency_results[element]["cause_element"][max_mask] = cause_element

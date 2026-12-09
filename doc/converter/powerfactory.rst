@@ -136,7 +136,7 @@ Setup User Defined Tool
 
 **Import the script icon**
 
-The icon is contained in the file 'icon.pfd' in the directory *power_factory_files*. The file should be inported to
+The icon is contained in the file 'icon.pfd' in the directory *power_factory_files*. The file should be imported to
 PowerFactory as a .pfd import. A folder 'icon' will appear in PowerFactory, and the element from this folder should be
 copied to the database folder ~\\Configuration \\Icons.
 

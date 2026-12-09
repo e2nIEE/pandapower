@@ -450,7 +450,7 @@ class UCTE2pandapower:
         trafos.loc[idx, "tap_step_degree"] = trafos.loc[idx, "angle_reg_theta"]  # has to be 90.0°
 
         idx = trafos.loc[symm & has_2nd_tap_changer].index
-        # ToDo: in PF, a 2nd tap changer cannot be symmetrical; thus, it is inspected as asymetrical
+        # ToDo: in PF, a 2nd tap changer cannot be symmetrical; thus, it is inspected as asymmetrical
         # trafos.loc[idx, "tap2_changer_type"] = "Symmetrical"
         trafos.loc[idx, "tap2_changer_type"] = "Ratio"
         trafos.loc[idx, "tap2_min"] = -trafos.loc[idx, "angle_reg_n"]

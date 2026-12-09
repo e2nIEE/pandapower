@@ -66,6 +66,33 @@ def test_contingency():
     report_contingency_results(element_limits, res)
 
 
+def test_contingency_reports_the_outage_that_caused_peak_loading():
+    net = case14()
+    monitored_line, other_line = net.line.index[:2]
+    net.line.at[other_line, "in_service"] = False
+    runpp(net)
+    expected_loading = net.res_line.at[monitored_line, "loading_percent"]
+    net.line.at[other_line, "in_service"] = True
+
+    results = run_contingency(net, {"line": {"index": [monitored_line, other_line]}}, raise_errors=True)["line"]
+    monitored = results["index"] == monitored_line
+
+    np.testing.assert_allclose(results["max_loading_percent"][monitored], [expected_loading])
+    assert results["cause_element"][monitored].item() == "line"
+    assert results["cause_index"][monitored].item() == other_line
+
+
+def test_contingency_reports_missing_cause_when_a_line_has_no_observation():
+    net = case14()
+    outage = net.line.index[0]
+    results = run_contingency(net, {"line": {"index": [outage]}}, raise_errors=True)["line"]
+    monitored = results["index"] == outage
+
+    assert np.isnan(results["max_loading_percent"][monitored].item())
+    assert results["cause_element"][monitored].item() is None
+    assert results["cause_index"][monitored].item() == -1
+
+
 @pytest.mark.parametrize("nminus1_limit", [None, 1.0])
 def test_contingency_without_base_loading_limit(nminus1_limit):
     net = case9()
@@ -90,21 +117,6 @@ def test_contingency_without_base_loading_limit(nminus1_limit):
     assert np.isnan(actual["max_loading_percent"][outaged_line]).item()
     assert actual["cause_index"][outaged_line].item() == -1
     assert actual["cause_element"][outaged_line].item() is None
-
-
-def test_contingency_attributes_first_valid_loading():
-    net = case9()
-    first, second = net.line.index[1:3]
-    net.line.drop(columns="max_loading_percent", inplace=True)
-    results = run_contingency(
-        net, {"line": {"index": [first, second]}}, numba=False, write_to_net=False, raise_errors=True
-    )["line"]
-
-    # The first line is out of service in the first case and observed only in the second.
-    first_line = results["index"] == first
-    assert np.isfinite(results["max_loading_percent"][first_line]).item()
-    assert results["cause_element"][first_line].item() == "line"
-    assert results["cause_index"][first_line].item() == second
 
 
 def test_contingency_parallel(get_net):

@@ -246,7 +246,7 @@ def _from_ppc_branch(net: pandapowerNet, ppc, f_hz, **kwargs):
     (g, r_asym, x_asym, g_asym, b_asym):
         * for branches that are not transformers but non-zero r_asym, x_asym, g_asym, b_asym
              - create as impedance instead of line
-        * for branches that are transfromers but have non-zero g_asym, b_asym: --> not done yet
+        * for branches that are transformers but have non-zero g_asym, b_asym: --> not done yet
              - write a new function to convert delta to wye
              - obtain the values for rft, rtf, xft, xtf
              - calculate ratios for HV portion of r and x
@@ -792,7 +792,7 @@ def validate_from_ppc(ppc: dict, net: pandapowerNet, max_diff_values: dict | Non
     # --- do the powerflow result comparison -------------------------------------------------------
     pf_match = _validate_diff_res(diff_res, max_diff_values)
 
-    # --- case of missmatch: result comparison with different max_diff (unwanted behaviour of
+    # --- case of mismatch: result comparison with different max_diff (unwanted behaviour of
     # pypower possible)
     if not pf_match:
         other_max_diff = {

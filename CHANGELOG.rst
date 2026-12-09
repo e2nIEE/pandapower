@@ -3,6 +3,11 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
+- [FIXED] typos in the documentation
+- [FIXED] typos in comments and docstrings
+- [FIXED] short-circuit ``calc_sc`` with ``fault="1ph"`` or ``"2ph"``, ``branch_results=True`` and ``inverse_y=False``: the current source contribution of sgens was scaled with the base current of the faulted bus instead of the base current of each bus, so branch results were wrong if the sgens and the faulted bus are at different voltage levels (e.g. 50 kA instead of 4 kA for a line in ``mv_oberrhein(include_substations=True)``). The results now match those with ``inverse_y=True``
+- [FIXED] ``import pandapower`` raised ``NameError: name 'RegularPolygon' is not defined`` on Python 3.11 to 3.13 if the optional dependency matplotlib is not installed, as the return annotations of ``load_patches`` and ``xward_patches`` referred to matplotlib classes unquoted
 - [CHANGED] ``from_excel`` logs a warning when the geodata of a bus is not a geojson Point, as ``create_bus`` does for LineString ``coords`` (#2466)
 - [FIXED] cim2pp: ``from_cim`` with ``cgmes_version="3.0"`` failed with ``AttributeError: 'DataFrame' object has no attribute 'inService'`` for models with ACLineSegments or DCLineSegments, ``Equipment.inService`` of the lines is now read from the SSH profile (#3322)
 - [FIXED] restoring a table from json no longer raises pandas' deprecation warning about ``select_dtypes`` including ``str`` columns when ``object`` is requested; the same columns are converted as before
@@ -49,7 +54,7 @@ Change Log
 
 [upcoming release] - 2026-..-..
 -------------------------------
-- [FIXED] ``run_contingency`` now reports N-1 loading extrema for branches without overload thresholds and identifies the outage responsible for each observed maximum (#2684).
+- [FIXED] ``run_contingency`` now reports N-1 loading extrema for branches without overload thresholds (#2684).
 - [FIXED] Ideal three-winding transformer taps at the star point now preserve their phase shift when moved to the equivalent transformer side (#2692).
 - [FIXED] initialized out-of-service short-circuit branch result padding to zero.
 - [CHANGED] PandaModels.jl interface: the network is sent in MATPOWER units (MW, MVAr, degrees, ``per_unit=False``) and converted to per unit by PandaModels.jl, which is now required in version >= 0.10. The new keyword ``pm_base_mva`` (default ``net.sn_mva``) sets the per unit base; Ipopt is much faster on a base fitting the grid (e.g. case118: 0.1 s at 100 MVA instead of 2.2 s at 1 MVA).

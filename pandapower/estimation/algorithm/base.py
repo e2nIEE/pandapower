@@ -224,7 +224,7 @@ class WLSZeroInjectionConstraintsAlgorithm(BaseAlgorithm):
                 c_xT = c_ax.T
                 M_tx = csr_matrix(hstack((A_1, c_xT)))  # again adding to the new gain matrix
                 rhs = H.T * (r_inv * r)  # original right hand side
-                C_rhs = vstack((rhs, -c_rxh))  # creating the righ hand side with new constraints
+                C_rhs = vstack((rhs, -c_rxh))  # creating the right hand side with new constraints
 
                 # state vector difference d_E and update E
                 d_E_ext = spsolve(M_tx, C_rhs)
@@ -242,7 +242,7 @@ class WLSZeroInjectionConstraintsAlgorithm(BaseAlgorithm):
                 )
                 return False
 
-        # check if the estimation is successfull
+        # check if the estimation is successful
         self.check_result(current_error, cur_it)
         return eppci
 
@@ -285,7 +285,7 @@ class IRWLSAlgorithm(BaseAlgorithm):
                 )
                 return False
 
-        # check if the estimation is successfull
+        # check if the estimation is successful
         self.check_result(current_error, cur_it)
         # update V/delta
         return eppci
