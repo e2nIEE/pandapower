@@ -33,7 +33,8 @@ from pandapower.file_io import from_json
 from pandapower.network import pandapowerNet
 from pandapower.networks import create_cigre_network_mv
 from pandapower.pf.runpp_3ph import runpp_3ph
-from pandapower.run import runpp
+from pandapower.pypower.idx_brch import BR_R
+from pandapower.run import runpp, set_user_pf_options
 from pandapower.std_types import add_zero_impedance_parameters, create_std_type
 from pandapower.toolbox.comparison import dataframes_equal
 from pandapower.toolbox.grid_modification import replace_line_by_impedance
@@ -1218,6 +1219,79 @@ def test_gen_3ph_loadflow_non_continuous_index():
 
     assert net_idx.res_gen_3ph.index.tolist() == [5]
     assert np.allclose(net_idx.res_gen_3ph.loc[5].values, net.res_gen_3ph.loc[0].values)
+
+
+def _create_line_temperature_net(temperature_degree_celsius=20.0, r_factor=1.0):
+    """
+    Line with an unbalanced load, so that the line carries zero sequence current. The resistances r_ohm_per_km
+    and r0_ohm_per_km are multiplied by r_factor.
+    """
+    net = pandapowerNet(name="line_temperature_3ph")
+    create_buses(net, 2, vn_kv=0.4)
+    create_ext_grid(net, 0, s_sc_max_mva=100, rx_max=0.1, x0x_max=1.0, r0x0_max=0.1)
+    create_lines(
+        net,
+        from_buses=[0],
+        to_buses=[1],
+        length_km=0.2,
+        line_params={
+            "r_ohm_per_km": 0.2 * r_factor,
+            "x_ohm_per_km": 0.08,
+            "c_nf_per_km": 0.0,
+            "max_i_ka": 0.3,
+            "r0_ohm_per_km": 0.8 * r_factor,
+            "x0_ohm_per_km": 0.32,
+            "c0_nf_per_km": 0.0,
+        },
+        alpha=0.004,
+        temperature_degree_celsius=temperature_degree_celsius,
+    )
+    create_asymmetric_load(net, 1, p_a_mw=0.03, p_b_mw=0.01, p_c_mw=0.01)
+    return net
+
+
+def _assert_3ph_results_equal(net, net_ref):
+    for res_table in ["res_bus_3ph", "res_line_3ph", "res_ext_grid_3ph"]:
+        assert np.allclose(net[res_table].values, net_ref[res_table].values, rtol=0, atol=1e-10, equal_nan=True)
+
+
+@pytest.mark.parametrize("pass_option", ["as_argument", "in_user_pf_options"])
+def test_3ph_consider_line_temperature(pass_option):
+    """
+    With consider_line_temperature, runpp_3ph corrects the line resistances of the positive, negative and zero
+    sequence system to the line temperature, as runpp does for the positive sequence system (#3398).
+    """
+    temperature = 90.0
+    r_factor = 1 + 0.004 * (temperature - 20)
+
+    # reference: resistances at 90 °C given directly
+    net_ref = _create_line_temperature_net(r_factor=r_factor)
+    runpp_3ph(net_ref)
+
+    net = _create_line_temperature_net(temperature)
+    if pass_option == "as_argument":
+        runpp_3ph(net, consider_line_temperature=True)
+    else:
+        set_user_pf_options(net, consider_line_temperature=True)
+        runpp_3ph(net)
+
+    assert net._options["consider_line_temperature"]
+    f, t = net._pd2ppc_lookups["branch"]["line"]
+    for sequence in range(3):
+        ppc, ppc_ref = net[f"_ppc{sequence}"], net_ref[f"_ppc{sequence}"]
+        assert np.allclose(ppc["branch"][f:t, BR_R], ppc_ref["branch"][f:t, BR_R], rtol=1e-12, atol=0)
+    _assert_3ph_results_equal(net, net_ref)
+
+
+def test_3ph_line_temperature_without_consider_line_temperature():
+    """Without consider_line_temperature, runpp_3ph uses the line resistances at 20 °C."""
+    net_20 = _create_line_temperature_net(20.0)
+    runpp_3ph(net_20)
+
+    net = _create_line_temperature_net(90.0)
+    runpp_3ph(net)
+    assert not net._options["consider_line_temperature"]
+    _assert_3ph_results_equal(net, net_20)
 
 
 @pytest.mark.xfail

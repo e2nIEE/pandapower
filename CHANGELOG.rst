@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``runpp_3ph`` ignored the argument ``consider_line_temperature`` without a warning, and with ``consider_line_temperature`` in ``user_pf_options`` only the positive and negative sequence line resistances were corrected for ``net.line.temperature_degree_celsius``. ``runpp_3ph`` now accepts the argument, as ``runpp`` does, and corrects the zero sequence resistance as well (#3398)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

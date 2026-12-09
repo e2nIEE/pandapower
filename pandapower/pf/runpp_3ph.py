@@ -164,6 +164,7 @@ def runpp_3ph(
     check_connectivity=True,
     switch_rx_ratio: float = 2.0,
     v_debug: bool = False,
+    consider_line_temperature: bool = False,
     **kwargs,
 ):
     """
@@ -223,6 +224,10 @@ def runpp_3ph(
             with resistance and reactance according to net.switch.z_ohm and switch_rx_ratio.
         v_debug: (Not tested with 3 Phase load flow) - if True, voltage values in each newton-raphson
             iteration are logged in the ppc.
+        consider_line_temperature: adjustment of line impedance based on provided line temperature.
+            If True, net.line must contain a column "temperature_degree_celsius". The resistances of the positive,
+            negative and zero sequence systems are corrected. The temperature dependency coefficient alpha must be
+            provided in the net.line.alpha column, otherwise the default value of 0.004 is used
 
     Keyword Arguments:
         trafo3w_losses (Not tested with 3 Phase load flow): defines where open loop losses of three-winding transformers
@@ -313,6 +318,7 @@ def runpp_3ph(
         recycle=None,
         voltage_depend_loads=False,
         neglect_open_switch_branches=neglect_open_switch_branches,
+        consider_line_temperature=consider_line_temperature,
     )
     _add_pf_options(
         net,

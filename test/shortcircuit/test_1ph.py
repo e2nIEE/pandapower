@@ -23,6 +23,7 @@ from pandapower.create import (
 from pandapower.file_io import from_json
 from pandapower.network import pandapowerNet
 from pandapower.networks.tutorial_networks import vde_232
+from pandapower.run import set_user_pf_options
 from pandapower.shortcircuit.calc_sc import calc_sc
 from pandapower.std_types import add_zero_impedance_parameters, create_std_type
 from test import test_path
@@ -726,6 +727,54 @@ def test_line():
     res = net.res_bus_sc.copy()
     calc_sc(net, fault="1ph", case="max")
     assert np.allclose(net.res_bus_sc, res, rtol=0, atol=1e-6, equal_nan=True)
+
+
+def test_line_temperature_of_load_flow_not_considered():
+    """
+    The line temperature of the load flow (consider_line_temperature) does not change the results of the
+    short-circuit calculation, which uses endtemp_degree in the min case (#3398).
+    """
+    net = pandapowerNet(name="test_line_temperature_of_load_flow_not_considered")
+    b1, b2 = create_buses(net, 2, 0.4)
+    create_ext_grid(
+        net,
+        b1,
+        s_sc_max_mva=100,
+        s_sc_min_mva=80,
+        rx_max=0.1,
+        x0x_max=1,
+        r0x0_max=0.1,
+        rx_min=0.1,
+        x0x_min=1,
+        r0x0_min=0.1,
+    )
+    create_lines(
+        net,
+        b1,
+        b2,
+        0.2,
+        line_params={
+            "r_ohm_per_km": 0.2,
+            "x_ohm_per_km": 0.08,
+            "c_nf_per_km": 0.0,
+            "max_i_ka": 0.3,
+            "r0_ohm_per_km": 0.8,
+            "x0_ohm_per_km": 0.32,
+            "c0_nf_per_km": 0.0,
+            "endtemp_degree": 80.0,
+        },
+    )
+    ikss_ka = {}
+    for case in ["max", "min"]:
+        calc_sc(net, fault="1ph", case=case)
+        ikss_ka[case] = net.res_bus_sc.ikss_ka.values.copy()
+
+    net.line["temperature_degree_celsius"] = 90.0
+    net.line["alpha"] = 0.004
+    set_user_pf_options(net, consider_line_temperature=True)
+    for case in ["max", "min"]:
+        calc_sc(net, fault="1ph", case=case)
+        assert np.allclose(net.res_bus_sc.ikss_ka.values, ikss_ka[case], rtol=0, atol=1e-12)
 
 
 def test_trafo():
