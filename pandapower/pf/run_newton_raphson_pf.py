@@ -186,12 +186,24 @@ def _run_ac_pf_without_qlims_enforced(ppci, options):
     # compute complex bus power injections [generation - load]
     Sbus = _get_Sbus(ppci, options["recycle"])
 
+    use_lightsim2grid = options["lightsim2grid"]
+    if use_lightsim2grid and options["distributed_slack"]:
+        # LightSim2Grid requires nonzero slack weights to belong to reference buses.
+        weighted_buses = find(bus[:, SL_FAC_BUS])
+        if setdiff1d(weighted_buses, ref).size:
+            if use_lightsim2grid != "auto":
+                raise NotImplementedError("LightSim2Grid requires slack weights to be assigned to reference buses.")
+            use_lightsim2grid = False
+
     # run the newton power flow
-    if options["lightsim2grid"]:
-        V, success, iterations, J, Vm_it, Va_it = newton_ls(Ybus.tocsc(), Sbus, V0, ref, pv, pq, ppci, options)
+    run_pandapower = True
+    if use_lightsim2grid and newton_ls is not None:
+        lightsim_options = {**options, "tolerance_mva": options["tolerance"]}
+        V, success, iterations, J, Vm_it, Va_it = newton_ls(Ybus.tocsc(), Sbus, V0, ref, pv, pq, ppci, lightsim_options)
         T = None
         r_theta_kelvin_per_mw = None
-    else:
+        run_pandapower = use_lightsim2grid == "auto" and not success
+    if run_pandapower:
         V, success, iterations, J, Vm_it, Va_it, r_theta_kelvin_per_mw, T = newtonpf(
             Ybus, Sbus, V0, ref, pv, pq, ppci, options, makeYbus
         )

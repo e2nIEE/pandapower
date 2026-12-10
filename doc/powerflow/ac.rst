@@ -75,13 +75,14 @@ lightsim2grid is supported if all the following conditions are met:
     * DC elements, including DC buses (bus_dc) or DC lines (line_dc).
 
 6. Temperature-Dependent Power Flow is not requested (tdpf=False).
+7. Voltage iteration logging is disabled (v_debug=False).
 
 When lightsim2grid is Not Supported
 ```````````````````````````````````````
 
 If any of the above conditions are not met, lightsim2grid cannot be used. In such cases:
 
-* If lightsim2grid='auto' (default), the fallback to the standard pandapower implementation occurs without a detailed message.
+* If lightsim2grid='auto' (default), pandapower uses its own solver when LightSim2Grid is incompatible or fails to converge.
 * If lightsim2grid=True is explicitly set, an appropriate error or warning is raised or logged, depending on the condition.
 
 Common Limitations of lightsim2grid
@@ -92,6 +93,8 @@ lightsim2grid does not currently support:
 * Algorithms other than Newton-Raphson
 * Voltage-dependent loads
 * Multiple slack buses without distributed slack
+* Distributed slack with nonzero weights on buses that are not reference buses
+* Voltage iteration logging (v_debug=True)
 * Grids containing any of the following advanced elements:
 
     * Controllable shunts (SVC, SSC, VSC)

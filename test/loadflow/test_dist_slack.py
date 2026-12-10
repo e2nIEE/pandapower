@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from pandapower.auxiliary import lightsim2grid_available
 from pandapower.control import ContinuousTapControl
 from pandapower.create import (
     create_bus,
@@ -231,6 +232,25 @@ def test_two_gens():
     assert np.allclose(net.res_gen.q_mvar, [43.22006789, 63.226937869], rtol=0, atol=1e-6)
     # check line currents
     assert np.allclose(net.res_line.i_ka, [1.6717271156, 2.5572842138, 0.16309292919], rtol=0, atol=1e-9)
+
+
+@pytest.mark.skipif(not lightsim2grid_available, reason="lightsim2grid is not installed")
+@pytest.mark.parametrize("slack_weight", [2, 1e-8])
+def test_lightsim2grid_distributed_slack_with_pv_participant(slack_weight):
+    net = small_example_grid()
+    create_gen(net, 2, 200, 1.0, slack_weight=slack_weight)
+    runpp(net, distributed_slack=True, lightsim2grid=False)
+    expected_p_mw = net.res_gen.p_mw.copy()
+
+    for use_custom_option in [False, True]:
+        if use_custom_option:
+            set_user_pf_options(net, lightsim2grid="auto")
+        runpp(net, distributed_slack=True)
+        assert_results_correct(net)
+        np.testing.assert_allclose(net.res_gen.p_mw, expected_p_mw)
+
+    with pytest.raises(NotImplementedError, match="slack weights to be assigned to reference buses"):
+        runpp(net, distributed_slack=True, lightsim2grid=True)
 
 
 def test_three_gens():
