@@ -81,13 +81,7 @@ from pandapower.pypower.idx_vsc import (
     VSC_STATUS,
 )
 
-try:
-    from lightsim2grid.newtonpf import newtonpf_new as newton_ls
-
-    lightsim2grid_available = True
-except ImportError:
-    newton_ls = None
-    lightsim2grid_available = False
+lightsim2grid_available = find_spec("lightsim2grid") is not None
 
 import logging
 

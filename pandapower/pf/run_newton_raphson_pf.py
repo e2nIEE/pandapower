@@ -18,7 +18,7 @@ from numpy import (
     flatnonzero as find,
 )
 
-from pandapower.auxiliary import newton_ls, version_check
+from pandapower.auxiliary import version_check
 from pandapower.pf.ppci_variables import _get_pf_variables_from_ppci, _store_results_from_pf_in_ppci
 from pandapower.pf.run_dc_pf import _run_dc_pf
 from pandapower.pypower.bustypes import bustypes
@@ -40,6 +40,11 @@ try:
     numba_installed = True
 except ImportError:
     numba_installed = False
+
+try:
+    from lightsim2grid.newtonpf import newtonpf_new as newton_ls
+except ImportError:
+    newton_ls = None
 
 
 def _run_newton_raphson_pf(ppci, options):
