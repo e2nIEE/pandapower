@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [ADDED] tests for ``_add_dcline_gens`` that check bus, active power, active and reactive power limits, voltage setpoint and service state of the two generators replacing a dcline, for both flow directions, with and without ``max_p_mw`` and reactive power limits (#3018)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

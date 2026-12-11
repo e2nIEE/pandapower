@@ -4,8 +4,9 @@
 import logging
 
 import pytest
-from numpy import allclose, array, isclose
+from numpy import allclose, array, isclose, isnan, nan
 
+from pandapower.auxiliary import _add_dcline_gens
 from pandapower.create import (
     create_buses,
     create_dcline,
@@ -160,6 +161,87 @@ def test_dcline_dispatch3(dcline_net):
     assert (net.res_dcline.at[4, "p_to_mw"]) < 1e3
     assert net.res_ext_grid.p_mw.at[1] < 1
     assert isclose(net.res_cost, net.res_dcline.at[4, "p_from_mw"] * 1.5)
+
+
+def _gen_value(net, idx, column):
+    """Return net.gen.at[idx, column], or NaN if the column does not exist (optional columns are dropped)."""
+    return net.gen.at[idx, column] if column in net.gen.columns else nan
+
+
+def _assert_value(actual, expected):
+    if isnan(expected):
+        assert isnan(actual), f"expected NaN, got {actual}"
+    else:
+        assert isclose(actual, expected), f"expected {expected}, got {actual}"
+
+
+@pytest.mark.parametrize("p_mw", [200.0, -200.0], ids=["forward", "reverse"])
+@pytest.mark.parametrize("max_p_mw", [1000.0, nan], ids=["max_p", "no_max_p"])
+@pytest.mark.parametrize("with_q_limits", [True, False], ids=["q_limits", "no_q_limits"])
+@pytest.mark.parametrize("in_service", [True, False], ids=["in_service", "out_of_service"])
+def test_add_dcline_gens(p_mw, max_p_mw, with_q_limits, in_service):
+    """
+    _add_dcline_gens replaces each dcline by two generators. Check that every parameter that is copied
+    from the dcline table ends up in the right column of the right generator (see issue #3018).
+    """
+    net = pandapowerNet(name="add_dcline_gens")
+    b_from, b_to = create_buses(net, 2, 380)
+    loss_percent, loss_mw = 1.0, 0.5
+    q_limits = (
+        {"min_q_from_mvar": -10.0, "max_q_from_mvar": 11.0, "min_q_to_mvar": -20.0, "max_q_to_mvar": 22.0}
+        if with_q_limits
+        else {}
+    )
+    create_dcline(
+        net,
+        from_bus=b_from,
+        to_bus=b_to,
+        p_mw=p_mw,
+        loss_percent=loss_percent,
+        loss_mw=loss_mw,
+        vm_from_pu=1.01,
+        vm_to_pu=1.02,
+        max_p_mw=max_p_mw,
+        in_service=in_service,
+        **q_limits,
+    )
+
+    _add_dcline_gens(net)
+
+    assert len(net.gen) == 2
+    gen_to, gen_from = net.gen.index  # the generator at to_bus is created first
+
+    # the receiving end injects the transmitted power minus losses, the sending end consumes it
+    p_abs = abs(p_mw)
+    p_received = p_abs * (1 - loss_percent / 100) - loss_mw
+    if p_mw > 0:
+        expected_p = {gen_to: p_received, gen_from: -p_abs}
+    else:
+        expected_p = {gen_to: -p_abs, gen_from: p_received}
+
+    for gen, bus, vm_pu, side in [(gen_to, b_to, 1.02, "to"), (gen_from, b_from, 1.01, "from")]:
+        assert net.gen.at[gen, "bus"] == bus
+        assert isclose(net.gen.at[gen, "p_mw"], expected_p[gen])
+        assert isclose(net.gen.at[gen, "vm_pu"], vm_pu)
+        assert net.gen.at[gen, "in_service"] == in_service
+        _assert_value(_gen_value(net, gen, "min_q_mvar"), q_limits.get(f"min_q_{side}_mvar", nan))
+        _assert_value(_gen_value(net, gen, "max_q_mvar"), q_limits.get(f"max_q_{side}_mvar", nan))
+
+    # active power limits: the receiving generator may produce up to max_p_mw, the sending one mirrors it.
+    # Without max_p_mw on the dcline, neither generator may get a finite bound derived from it.
+    if p_mw > 0:
+        _assert_value(_gen_value(net, gen_to, "max_p_mw"), max_p_mw)
+        _assert_value(_gen_value(net, gen_from, "min_p_mw"), -max_p_mw)
+    else:
+        _assert_value(_gen_value(net, gen_to, "min_p_mw"), -max_p_mw)
+        _assert_value(_gen_value(net, gen_from, "max_p_mw"), max_p_mw)
+    if not isnan(max_p_mw):
+        if p_mw > 0:
+            _assert_value(_gen_value(net, gen_to, "min_p_mw"), 0.0)
+            _assert_value(_gen_value(net, gen_from, "max_p_mw"), 0.0)
+        else:
+            _assert_value(_gen_value(net, gen_to, "max_p_mw"), 0.0)
+            _assert_value(_gen_value(net, gen_from, "min_p_mw"), 0.0)
 
 
 if __name__ == "__main__":
