@@ -59,7 +59,7 @@ def get_cyme_sc_df(study_name: str, save_df: bool = False, save_name: str | None
     Run an IEC 60909 short-circuit simulation in CYME and return the results as a DataFrame.
 
         Opens the given CYME study, runs the ShortCircuitIEC simulation for three
-        parameter cases (max_1.1, min_1.1, min_1.05), and collects node-level
+        parameter cases (defined above), and collects node-level
         results for all nodes in the network.
 
         Args:
