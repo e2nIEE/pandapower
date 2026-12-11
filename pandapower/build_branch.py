@@ -1303,7 +1303,11 @@ def _end_temperature_correction_factor(net, short_circuit=False, dc=False):
         delta_t_degree_celsius = net[element].endtemp_degree.values.astype(np.float64) - 20
         # alpha is the temperature correction factor for the electric resistance of the material
         # formula from standard, used this way in short-circuit calculation
-        alpha = 4e-3
+        # alpha = 4e-3
+        if 'alpha' in net[element].columns:
+            alpha = net[element].alpha.values.astype(np.float64)
+        else:
+            alpha = 4e-3
     else:
         # temperature_degree_celsius is line temperature for load flow calculation
         if "temperature_degree_celsius" not in net[element].columns:
