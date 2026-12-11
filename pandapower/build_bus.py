@@ -973,8 +973,8 @@ def _calc_shunts_and_add_on_ppc(net: pandapowerNet, ppc):
         b = bus_lookup[b]
         b, vp, vq = _sum_by_group(b, p, q)
 
-        ppc["bus"][b, GS] = vp
-        ppc["bus"][b, BS] = -vq
+        ppc["bus"][b, GS] += vp
+        ppc["bus"][b, BS] -= vq
 
 
 def _build_svc_ppc(net: pandapowerNet, ppc, mode):
@@ -1145,6 +1145,13 @@ def _build_vsc_ppc(net: pandapowerNet, ppc, mode):
 
 # Short circuit relevant routines
 def _add_ext_grid_sc_impedance(net: pandapowerNet, ppc):
+    buses, gs, bs = _get_ext_grid_sc_admittance(net, ppc)
+    ppc["bus"][buses, GS] += gs
+    ppc["bus"][buses, BS] += bs
+
+
+def _get_ext_grid_sc_admittance(net: pandapowerNet, ppc):
+    """Return external-grid bus indices and the corresponding GS and BS values."""
     mode = net._options["mode"]
     bus_lookup = net["_pd2ppc_lookups"]["bus"]
     if mode == "sc":
@@ -1152,10 +1159,10 @@ def _add_ext_grid_sc_impedance(net: pandapowerNet, ppc):
     else:
         case = "max"
     eg = net["ext_grid"][net._is_elements["ext_grid"]]
-    if len(eg) == 0:
-        return
     eg_buses = eg.bus.values
     eg_buses_ppc = bus_lookup[eg_buses]
+    if eg.empty:
+        return eg_buses_ppc, np.empty(0), np.empty(0)
 
     if mode == "sc":
         c = ppc["bus"][eg_buses_ppc, C_MAX] if case == "max" else ppc["bus"][eg_buses_ppc, C_MIN]
@@ -1179,18 +1186,10 @@ def _add_ext_grid_sc_impedance(net: pandapowerNet, ppc):
         z_grid = c / (s_sc / 3)  # 3 phase power divided to get 1 ph power
     x_grid = z_grid / np.sqrt(rx**2 + 1)
     r_grid = rx * x_grid
-    eg["r"] = r_grid
-    eg["x"] = x_grid
 
     y_grid = 1 / (r_grid + x_grid * 1j)
     buses, gs, bs = _sum_by_group(eg_buses_ppc, y_grid.real, y_grid.imag)
-    if mode == "sc":
-        ppc["bus"][buses, GS] += gs * ppc["baseMVA"]
-        ppc["bus"][buses, BS] += bs * ppc["baseMVA"]
-    else:
-        ppc["bus"][buses, GS] = gs * ppc["baseMVA"]
-        ppc["bus"][buses, BS] = bs * ppc["baseMVA"]
-    return gs * ppc["baseMVA"], bs * ppc["baseMVA"]
+    return buses, gs * ppc["baseMVA"], bs * ppc["baseMVA"]
 
 
 def _add_motor_impedances_ppc(net: pandapowerNet, ppc):

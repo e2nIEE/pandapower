@@ -28,7 +28,7 @@ from pandapower.auxiliary import (
     sequence_to_phase,
     warn_and_fix_parameter_renaming,
 )
-from pandapower.build_bus import _add_ext_grid_sc_impedance
+from pandapower.build_bus import _get_ext_grid_sc_admittance
 from pandapower.network import pandapowerNet
 from pandapower.pd2ppc import _pd2ppc_recycle
 from pandapower.pf.run_newton_raphson_pf import _run_newton_raphson_pf
@@ -337,7 +337,7 @@ def runpp_3ph(
     _, ppci1 = _pd2ppc_recycle(net, 1, recycle=recycle)
 
     _, ppci2 = _pd2ppc_recycle(net, 2, recycle=recycle)
-    gs_eg, bs_eg = _add_ext_grid_sc_impedance(net, ppci2)
+    _, gs_eg, bs_eg = _get_ext_grid_sc_admittance(net, ppci2)
 
     _, ppci0 = _pd2ppc_recycle(net, 0, recycle=recycle)
 

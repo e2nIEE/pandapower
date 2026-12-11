@@ -243,6 +243,10 @@ def _pd2ppc(net: pandapowerNet, sequence=None, **kwargs):
 
     _build_gen_ppc(net, ppc, sequence=sequence)
 
+    if mode == "pf_3ph" and sequence == 2:
+        # Assemble the source admittance once so recycled cases do not add it again.
+        _add_ext_grid_sc_impedance(net, ppc)
+
     _replace_nans_with_default_limits(net, ppc)
 
     # generates "internal" ppci format (for powerflow calc)

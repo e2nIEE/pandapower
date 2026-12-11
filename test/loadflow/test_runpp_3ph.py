@@ -27,6 +27,7 @@ from pandapower.create import (
     create_shunt,
     create_switch,
     create_transformer_from_parameters,
+    create_ward,
     create_xward,
 )
 from pandapower.file_io import from_json
@@ -162,6 +163,50 @@ def test_2bus_network(test_net):
     runpp_3ph_with_consistency_checks(test_net)
     assert test_net["converged"]
     check_it(test_net)
+
+
+@pytest.mark.parametrize("in_service, q_mvar", [(True, 0.0), (False, 1.0)], ids=["zero", "out_of_service"])
+def test_neutral_shunt_at_ext_grid_preserves_3ph_results(test_net, in_service, q_mvar):
+    add_zero_impedance_parameters(test_net)
+    runpp_3ph(test_net)
+    expected = test_net.res_ext_grid_3ph.to_numpy(copy=True)
+
+    create_shunt(test_net, bus=1, q_mvar=q_mvar, in_service=in_service)
+    runpp_3ph(test_net)
+
+    assert test_net.converged
+    np.testing.assert_allclose(test_net.res_ext_grid_3ph.to_numpy(), expected, rtol=0, atol=1e-9, equal_nan=False)
+
+
+@pytest.mark.parametrize("element", ["shunt", "ward", "xward"])
+@pytest.mark.parametrize("recycle_ybus", [False, True])
+def test_shunt_at_ext_grid_adds_to_3ph_source_admittance(test_net, element, recycle_ybus):
+    from pandapower.pypower.idx_bus import BS, GS
+
+    add_zero_impedance_parameters(test_net)
+    runpp_3ph(test_net)
+    bus = test_net._pd2ppc_lookups["bus"][1]
+    source = {key: test_net[key]["bus"][bus, [GS, BS]] for key in ("_ppc0", "_ppc2")}
+
+    if element == "shunt":
+        create_shunt(test_net, bus=1, p_mw=3, q_mvar=6)
+    elif element == "ward":
+        create_ward(test_net, bus=1, ps_mw=0, qs_mvar=0, pz_mw=3, qz_mvar=6)
+    else:
+        create_xward(test_net, bus=1, ps_mw=0, qs_mvar=0, pz_mw=3, qz_mvar=6, r_ohm=1, x_ohm=10, vm_pu=1.0)
+    runpp_3ph(test_net)
+    expected = test_net.res_ext_grid_3ph.to_numpy(copy=True)
+
+    recycle = {"bus_pq": True, "Ybus": recycle_ybus}
+    for options in (None, recycle, recycle):
+        if options is not None:
+            runpp_3ph(test_net, recycle=options)
+        bus = test_net._pd2ppc_lookups["bus"][1]
+        for key, source_admittance in source.items():
+            np.testing.assert_allclose(test_net[key]["bus"][bus, [GS, BS]], source_admittance + [1, -2])
+        np.testing.assert_allclose(
+            test_net.res_ext_grid_3ph.to_numpy(), expected, rtol=1e-6, atol=1e-6, equal_nan=False
+        )
 
 
 def test_2bus_network_single_isolated_busses(test_net):
