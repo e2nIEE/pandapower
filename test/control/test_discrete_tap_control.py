@@ -16,6 +16,7 @@ from pandapower.create import (
     create_load,
     create_transformer,
     create_transformer3w,
+    create_transformer_from_parameters,
 )
 from pandapower.network import pandapowerNet
 from pandapower.networks.mv_oberrhein import mv_oberrhein
@@ -444,6 +445,55 @@ def test_discrete_trafo_control_with_oos_trafo():
     # switch transformer out of service
     net.trafo.loc[114, "in_service"] = False
     DiscreteTapControl(net=net, element_index=114, vm_lower_pu=1.01, vm_upper_pu=1.03)
+
+
+def _trafo_net_without_tap_changer_type(tap_changer_type=None):
+    net = pandapowerNet(name="test_tap_control_without_tap_changer_type")
+    hv, lv = create_buses(net, 2, vn_kv=[110.0, 20.0])
+    create_ext_grid(net, hv)
+    kwargs = {} if tap_changer_type is None else {"tap_changer_type": tap_changer_type}
+    create_transformer_from_parameters(
+        net,
+        hv,
+        lv,
+        sn_mva=40.0,
+        vn_hv_kv=110.0,
+        vn_lv_kv=20.0,
+        vkr_percent=0.5,
+        vk_percent=10.0,
+        pfe_kw=0.0,
+        i0_percent=0.0,
+        tap_side="hv",
+        tap_neutral=0,
+        tap_min=-9,
+        tap_max=9,
+        tap_step_percent=1.5,
+        tap_pos=0,
+        **kwargs,
+    )
+    create_load(net, lv, p_mw=60.0)
+    return net
+
+
+def test_discrete_tap_control_warns_without_tap_changer_type(caplog):
+    # without tap_changer_type the tap position has no effect on the power flow, so the controller can only move
+    # the tap to its limit without changing the voltage; it has to say so
+    net = _trafo_net_without_tap_changer_type()
+    with caplog.at_level(log.WARNING, logger="pandapower.control.controller.trafo_control"):
+        DiscreteTapControl(net, 0, vm_lower_pu=0.99, vm_upper_pu=1.01, side="lv")
+    assert any("without tap_changer_type" in rec.getMessage() for rec in caplog.records)
+    runpp(net, run_control=True)
+    assert net.trafo.at[0, "tap_pos"] == net.trafo.at[0, "tap_min"]
+    assert net.res_bus.at[1, "vm_pu"] < 0.99
+
+    # with a tap changer model the controller regulates the voltage and does not warn
+    caplog.clear()
+    net = _trafo_net_without_tap_changer_type("Ratio")
+    with caplog.at_level(log.WARNING, logger="pandapower.control.controller.trafo_control"):
+        DiscreteTapControl(net, 0, vm_lower_pu=0.99, vm_upper_pu=1.01, side="lv")
+    assert not any("without tap_changer_type" in rec.getMessage() for rec in caplog.records)
+    runpp(net, run_control=True)
+    assert 0.99 <= net.res_bus.at[1, "vm_pu"] <= 1.01
 
 
 if __name__ == "__main__":

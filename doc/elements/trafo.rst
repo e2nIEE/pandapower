@@ -248,6 +248,11 @@ changer at the low voltage side, the sign of the angle is inverted. The models a
     - Not validated: quadrature booster, ideal and symmetrical phase shifter with the tap changer at the low voltage side, symmetrical
       phase shifter with tap_step_degree other than 90, and the combinations with a second tap changer
 
+.. note::
+    Without tap_changer_type (None), tap_pos is ignored in the power flow, also if tap_step_percent and the other tap
+    columns are set. Tap controllers log a warning when they control such a transformer, and the diagnostic (check
+    "tap_pos_without_tap_changer_type") reports transformers whose tap_pos differs from tap_neutral.
+
 The available tap changer models of three-winding transformers (one tap changer at the high, medium or low voltage side or at the
 star point) are described in :ref:`trafo3w_model`.
 

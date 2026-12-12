@@ -3,6 +3,8 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [ADDED] diagnostic: the new default check ``tap_pos_without_tap_changer_type`` (``TapPosWithoutTapChangerType``) warns about transformers whose ``tap_pos`` (or ``tap2_pos``) differs from ``tap_neutral`` while ``tap_changer_type`` (or ``tap2_changer_type``) is not set, since the tap position is then ignored in the power flow
+- [CHANGED] tap controllers based on ``TrafoController`` (e.g. ``DiscreteTapControl``, ``ContinuousTapControl``) log a warning when they control a transformer without ``tap_changer_type``. The tap position of such a transformer has no effect, so before, e.g. ``DiscreteTapControl`` moved the tap to ``tap_min`` or ``tap_max`` without changing the voltage and ``runpp(run_control=True)`` finished without any message
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

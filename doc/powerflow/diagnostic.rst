@@ -53,6 +53,7 @@ These will be added to Diagnostic instances by default.
 .. autoclass:: pandapower.diagnostic.diagnostic_functions.SchemaValidation
 .. autoclass:: pandapower.diagnostic.diagnostic_functions.SlackGenPlacement
 .. autoclass:: pandapower.diagnostic.diagnostic_functions.SubNetProblemTest
+.. autoclass:: pandapower.diagnostic.diagnostic_functions.TapPosWithoutTapChangerType
 .. autoclass:: pandapower.diagnostic.diagnostic_functions.TestContinuousBusIndices
 .. autoclass:: pandapower.diagnostic.diagnostic_functions.WrongLineCapacitance
 .. autoclass:: pandapower.diagnostic.diagnostic_functions.WrongReferenceSystem

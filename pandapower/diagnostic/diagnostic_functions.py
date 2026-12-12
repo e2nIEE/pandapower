@@ -371,6 +371,74 @@ class NegativeI0Percent(DiagnosticFunction[pandapowerNet, dict[str, list[Any]]])
         )
 
 
+class TapPosWithoutTapChangerType(DiagnosticFunction[pandapowerNet, dict[str, list[Any]]]):
+    """
+    Checks for transformers with a tap position other than the neutral position but without tap changer model
+    (tap_changer_type, or tap2_changer_type for the second tap changer, is not set and no tap_dependency_table is
+    used). The tap position of these transformers has no effect on the power flow.
+    """
+
+    def diagnostic(self, net: pandapowerNet, **kwargs) -> dict[str, list[Any]] | None:
+        """
+        Parameters:
+            net: pandapower network
+
+        Returns:
+            dict with the indices of the transformers whose tap position is ignored per element type, e.g.
+            {"trafo": [0, 3], "trafo3w": [1]}
+        """
+        results = {}
+        for element, taps in (("trafo", ("tap", "tap2")), ("trafo3w", ("tap",))):
+            if element not in net or not len(net[element]):
+                continue
+            table = net[element]
+            ignored = np.zeros(len(table), dtype=bool)
+            for tap in taps:
+                if f"{tap}_pos" not in table.columns or f"{tap}_neutral" not in table.columns:
+                    continue
+                tap_pos = pd.to_numeric(table[f"{tap}_pos"], errors="coerce")
+                tap_neutral = pd.to_numeric(table[f"{tap}_neutral"], errors="coerce")
+                off_neutral = (tap_pos.notna() & tap_neutral.notna() & (tap_pos != tap_neutral)).to_numpy(dtype=bool)
+                if f"{tap}_changer_type" in table.columns:
+                    tap_changer_type = table[f"{tap}_changer_type"]
+                    no_tap_changer = (tap_changer_type.isna() | tap_changer_type.eq("")).to_numpy(dtype=bool)
+                else:
+                    no_tap_changer = np.ones(len(table), dtype=bool)
+                if f"{tap}_dependency_table" in table.columns:
+                    no_tap_changer = no_tap_changer & ~table[f"{tap}_dependency_table"].eq(True).to_numpy(dtype=bool)
+                ignored = ignored | (off_neutral & no_tap_changer)
+            if ignored.any():
+                results[element] = table.index[ignored].tolist()
+        return results if results else None
+
+    def report(self, error: Exception | None, results: dict[str, list[Any]] | None) -> None:
+        # error and success checks
+        if error is not None:
+            self.out.warning("Check for tap positions without tap changer type failed due to the following error:")
+            self.out.warning(error)
+            return
+        if results is None:
+            self.out.info("PASSED: No transformers with a tap position but without tap changer type found.")
+            return
+        # message header
+        self.out.compact("tap_pos_without_tap_changer_type:\n")
+        self.out.detailed("Checking for transformers with a tap position but without tap changer type...\n")
+
+        # message body
+        for element, indices in results.items():
+            self.out.warning(
+                f"{element} {indices}: tap position differs from the neutral position, but tap_changer_type is not "
+                "set. The tap position is ignored in the power flow. Set tap_changer_type (e.g. 'Ratio') to model "
+                "the tap changer."
+            )
+
+        # message summary
+        self.out.detailed(
+            f"\nSUMMARY: {sum(len(indices) for indices in results.values())} transformers with a tap position but "
+            "without tap changer type found."
+        )
+
+
 class MultipleVoltageControllingElementsPerBus(DiagnosticFunction[pandapowerNet, dict[str, list[Any]]]):
     """
     Checks, if there are buses with more than one generator and/or more than one external grid.
@@ -2335,6 +2403,7 @@ default_diagnostic_functions: list[tuple[str, DiagnosticFunction, list[str] | No
     ("nominal_voltages_dont_match", NominalVoltagesMismatch(), ["nominal_voltage_tolerance"]),
     ("invalid_values", InvalidValues(), []),
     ("negative_i0_percent", NegativeI0Percent(), []),
+    ("tap_pos_without_tap_changer_type", TapPosWithoutTapChangerType(), []),
     ("overload", Overload(), None),
     ("wrong_line_capacitance", WrongLineCapacitance(), None),
     ("wrong_line_resistance", WrongLineResistance(), None),
