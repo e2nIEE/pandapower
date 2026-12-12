@@ -745,6 +745,37 @@ def test_impedance_line_replacement():
     assert np.allclose(net3.res_impedance[cols].values, net2.res_line[cols].values)
 
 
+@pytest.mark.parametrize("line_index", [[1, 0], [5, 2]])
+def test_replace_line_by_impedance_line_index(line_index):
+    """length_km and parallel must be taken from the replaced line, not from the row at the position of its index."""
+    net = pandapowerNet(name="test_replace_line_by_impedance_line_index")
+    b = create_buses(net, 3, vn_kv=0.4)
+    create_ext_grid(net, b[0])
+    create_lines(
+        net,
+        [b[0], b[1]],
+        [b[1], b[2]],
+        length_km=[0.1, 0.5],
+        line_params="NAYY 4x50 SE",
+        name=["first", "second"],
+        index=line_index,
+        parallel=[1, 2],
+    )
+    net.line["c_nf_per_km"] = 0.0
+    create_load(net, b[2], p_mw=0.05, q_mvar=0.01)
+    runpp(net)
+
+    net_imp = copy.deepcopy(net)
+    replace_line_by_impedance(net_imp)
+    z_base = 0.4**2 / net.sn_mva
+    r_expected = net.line.r_ohm_per_km.values * np.array([0.1, 0.5 / 2]) / z_base
+    assert np.allclose(net_imp.impedance.rft_pu.values, r_expected)
+
+    runpp(net_imp)
+    assert np.allclose(net_imp.res_bus.vm_pu, net.res_bus.vm_pu)
+    assert np.allclose(net_imp.res_bus.va_degree, net.res_bus.va_degree)
+
+
 @pytest.mark.parametrize("replace_gen_or_ext_grid", [True, False])
 def test_replace_ext_grid_gen(replace_gen_or_ext_grid):
     net = example_simple()

@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``replace_line_by_impedance`` looked up ``length_km`` and ``parallel`` by the position of the line index instead of the line itself, so impedances were built from another line's length and number of parallel systems (or ``IndexError`` was raised) whenever ``net.line.index`` is not ``0 ... n-1``, e.g. after lines were dropped
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
