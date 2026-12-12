@@ -135,9 +135,17 @@ def _make_bibc_bcbv(bus, branch, graph):
                     data_BCBV.append(z_brch_dict[brch[::-1]] * brch_direct)
 
     # construction of the BIBC matrix
-    # column indices correspond to buses: assuming root bus is always 0 after ordering indices are subtracted by 1
-    BIBC = csr_matrix((data_BIBC, (rowi_BIBC, np.array(coli_BIBC) - norefs)), shape=(nobranch, nobranch))
-    BCBV = csr_matrix((data_BCBV, (rowi_BIBC, np.array(coli_BIBC) - norefs)), shape=(nobranch, nobranch)).transpose()
+    # column indices correspond to the non-reference buses in their order in the bus array (the order of
+    # V[mask_root] in _bfswpf), followed by one column per loop
+    coli_BIBC = np.array(coli_BIBC, dtype=np.int64)
+    is_ref = np.zeros(nobus, dtype=bool)
+    is_ref[refs.real.astype(np.int64)] = True
+    non_ref_position = np.cumsum(~is_ref) - 1
+    is_bus_col = coli_BIBC < nobus
+    coli_BIBC[is_bus_col] = non_ref_position[coli_BIBC[is_bus_col]]
+    coli_BIBC[~is_bus_col] -= norefs
+    BIBC = csr_matrix((data_BIBC, (rowi_BIBC, coli_BIBC)), shape=(nobranch, nobranch))
+    BCBV = csr_matrix((data_BCBV, (rowi_BIBC, coli_BIBC)), shape=(nobranch, nobranch)).transpose()
 
     if BCBV.shape[0] > nobus - 1:  # if nbrch > nobus - 1 -> network has loops
         DLF_loop = BCBV * BIBC
@@ -239,7 +247,6 @@ def _bfswpf(DLF, bus, gen, branch, baseMVA, Ybus, Sbus, V0, ref, pv, pq, buses_o
     ngen = gen.shape[0]
 
     mask_root = ~(bus[:, BUS_TYPE] == 3)  # mask for eliminating root bus
-    norefs = len(ref)
 
     Ysh = _makeYsh_bfsw(bus, branch, baseMVA)
 
@@ -272,7 +279,7 @@ def _bfswpf(DLF, bus, gen, branch, baseMVA, Ybus, Sbus, V0, ref, pv, pq, buses_o
         # TODO improve PV buses inner loop
         inner_loop_converged = False
         while not inner_loop_converged and len(pv) > 0:
-            pvi = pv - norefs  # internal PV buses indices, assuming reference node is always 0
+            pvi = np.cumsum(mask_root)[pv] - 1  # indices of the PV buses among the non-reference buses
 
             Vmis = (np.abs(gen[gen_pv, VG])) ** 2 - (np.abs(V[pv])) ** 2
             # TODO improve getting values from sparse DLF matrix - DLF[pvi, pvi] is inefficient

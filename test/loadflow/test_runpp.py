@@ -603,7 +603,28 @@ def test_helm_algorithm_complex():
     assert np.allclose(va_nr, va_alg, atol=1e-2)
 
 
-@pytest.mark.xfail(reason="unknown")
+@pytest.mark.parametrize("ext_grid_bus", [0, 2, 4])
+def test_bsfw_algorithm_ext_grid_not_at_first_bus(ext_grid_bus):
+    """bfsw must not depend on the slack being the first bus of the ppci."""
+    net = pandapowerNet(name="test_bsfw_algorithm_ext_grid_not_at_first_bus")
+    buses = create_buses(net, 5, vn_kv=20.0)
+    for i in range(4):
+        create_line(net, buses[i], buses[i + 1], length_km=2.0, std_type="NA2XS2Y 1x240 RM/25 12/20 kV")
+    create_ext_grid(net, buses[ext_grid_bus], vm_pu=1.02)
+    for b in buses:
+        if b != buses[ext_grid_bus]:
+            create_load(net, b, p_mw=1.0, q_mvar=0.3)
+    create_gen(net, buses[1] if ext_grid_bus != 1 else buses[3], p_mw=1.5, vm_pu=1.01)
+
+    runpp(net)
+    vm_nr = net.res_bus.vm_pu.copy()
+    va_nr = net.res_bus.va_degree.copy()
+
+    runpp(net, algorithm="bfsw")
+    assert np.allclose(net.res_bus.vm_pu, vm_nr)
+    assert np.allclose(net.res_bus.va_degree, va_nr)
+
+
 def test_bsfw_algorithm_multi_net():
     net = example_simple()
     add_grid_connection(net, vn_kv=110.0, zone="second")
