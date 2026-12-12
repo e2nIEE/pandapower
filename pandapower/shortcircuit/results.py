@@ -138,6 +138,7 @@ def _get_bus_results(ppc_0, ppc_1, ppc_2, net):
     i_kss_abc_ka[abs(i_kss_abc_ka)<10**-6] = 0 + 1j*0
 
     v_abc_pu = _compute_x_abc(ppc_0, ppc_1, ppc_2, el_idx, 'bus', VM, VA)
+    v_abc_pu[np.abs(v_abc_pu) <= 1e-9] = 0j
 
     s_kss_abc_mva = baseV * np.abs(i_kss_abc_ka) / np.sqrt(3)
     s_abc_mva = np.conj(i_kss_abc_ka) * v_abc_pu * baseV / np.sqrt(3)

@@ -6,13 +6,13 @@ import pandas as pd
 
 import pandapower as pp
 from pandapower.shortcircuit import calc_sc
-from pandapower.test.shortcircuit.sce_tests.cyme.get_cyme_results import get_cyme_sc_df
+from pandapower.test.shortcircuit.sce_tests.cyme.get_cyme_results import get_cyme_sc_iec_df
 
 ## set paths and specify parameters
 GRID_DIR = os.path.join(os.path.dirname(pp.__file__),"test", "shortcircuit", "sce_tests", "test_grids", "sce2027",)
-NET_PATH = os.path.join(GRID_DIR, "4_bus_grid.json")
+NET_PATH = os.path.join(GRID_DIR, "20_bus_grid.json")
 user = getpass.getuser()
-CYME_PATH = fr"C:\Users\{user}\Documents\CYME 9.6\Default 9.6\Studies\sce_4_bus.zsxst"
+CYME_PATH = fr"C:\Users\{user}\Documents\CYME 9.6\Default 9.6\Studies\sce_20_bus.zsxst"
 
 FAULTS = ["LLL", "LL", "LLG", "LG"]
 CYME_COL = {"LLL": "IEC_LLL_Ik", "LL": "IEC_LL_Ik", "LLG": "IEC_LLG_Ik", "LG": "IEC_LG_Ik"}
@@ -51,7 +51,7 @@ if not pp_all.bus_name.str.contains('BUS').any():
     pp_all["bus_name"] = "BUS_" + pp_all["bus_name"].astype(str).str.removeprefix("BUS_")
 
 ## CYME results
-df_cyme = get_cyme_sc_df(CYME_PATH)
+df_cyme = get_cyme_sc_iec_df(CYME_PATH)
 df_cyme["bus_name"] = norm(df_cyme["bus"])
 
 cyme_currents = (df_cyme[["bus_name", "case", *CYME_COL.values()]]
