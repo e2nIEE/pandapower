@@ -1325,8 +1325,6 @@ def replace_line_by_impedance(
         sn_mva_ = ensure_iterability(sn_mva, len(index))
     sn_mva = list(sn_mva_)
 
-    parallel = net.line["parallel"].values
-    length_km = net.line["length_km"].values
     cols = net.line.columns
 
     i = 0
@@ -1343,8 +1341,8 @@ def replace_line_by_impedance(
             )
         vn: float = net.bus.vn_kv.at[line_.from_bus]  # type: ignore[assignment]
         Zni = vn**2 / sn_mva[i]
-        p = parallel[idx]
-        line_len = length_km[idx]
+        p = line_.parallel
+        line_len = line_.length_km
         new_index.append(
             create_impedance(
                 net,
