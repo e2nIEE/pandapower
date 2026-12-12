@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``runpp(net, algorithm="bfsw")`` failed with ``ValueError: negative axis 1 index`` if a slack bus (``ext_grid`` or slack ``gen``) was not the first bus of the internal bus array, e.g. for an ``ext_grid`` that is not at the first bus, for several ``ext_grid`` in separate grids, or for ``mv_oberrhein()``. The columns of the direct load flow matrix are now the positions of the non-slack buses, and the PV bus indices of the inner loop are mapped the same way. The previously xfailed ``test_bsfw_algorithm_multi_net`` passes
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
