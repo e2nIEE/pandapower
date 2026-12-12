@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``runpp_3ph``: the shunt admittances ``gf_pu``, ``bf_pu``, ``gt_pu`` and ``bt_pu`` (and their zero-sequence counterparts) of ``net.impedance`` were multiplied by 3 instead of divided by 3 when converted to the 3ph per-unit system, so they were 9 times too large (e.g. 37 Mvar instead of 3.5 Mvar of charging for ``bf_pu = bt_pu = 0.2`` on 10 MVA at 20 kV). ``runpp_3ph`` now gives the same results as ``runpp`` for balanced networks with such impedances, and the same results as an equivalent line with ``c_nf_per_km`` / ``c0_nf_per_km`` for unbalanced ones
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
