@@ -1102,6 +1102,64 @@ def test_3ph_impedance_shunt_admittance():
         assert np.allclose(net.res_bus_3ph[f"vm_{phase}_pu"], net.res_bus.vm_pu)
 
 
+def test_3ph_impedance_shunt_admittance_unbalanced():
+    """With unbalanced load, an impedance with shunt admittances gives the same results as the equivalent line."""
+    sn, vn = 10.0, 20.0
+    z_base = vn**2 / sn
+    r, x, r0, x0 = 0.01, 0.05, 0.03, 0.15
+    g, b, b0 = 0.01, 0.2, 0.1  # per end, in pu of sn
+    # g0 stays 0: the zero-sequence line model only uses c0_nf_per_km, not g0_us_per_km
+    results = []
+    for element in ["impedance", "line"]:
+        net = pandapowerNet(name="test_3ph_impedance_shunt_admittance_unbalanced")
+        b1 = create_bus(net, vn)
+        b2 = create_bus(net, vn)
+        create_ext_grid(net, b1, s_sc_max_mva=1000, rx_max=0.1, x0x_max=1.0, r0x0_max=0.1)
+        if element == "impedance":
+            create_impedance(
+                net,
+                b1,
+                b2,
+                rft_pu=r,
+                xft_pu=x,
+                sn_mva=sn,
+                rft0_pu=r0,
+                xft0_pu=x0,
+                gf_pu=g,
+                bf_pu=b,
+                gt_pu=g,
+                bt_pu=b,
+                gf0_pu=0.0,
+                bf0_pu=b0,
+                gt0_pu=0.0,
+                bt0_pu=b0,
+            )
+        else:
+            omega = 2 * np.pi * net.f_hz
+            create_line_from_parameters(
+                net,
+                b1,
+                b2,
+                length_km=1.0,
+                r_ohm_per_km=r * z_base,
+                x_ohm_per_km=x * z_base,
+                c_nf_per_km=2 * b / z_base / omega * 1e9,
+                g_us_per_km=2 * g / z_base * 1e6,
+                r0_ohm_per_km=r0 * z_base,
+                x0_ohm_per_km=x0 * z_base,
+                c0_nf_per_km=2 * b0 / z_base / omega * 1e9,
+                g0_us_per_km=0.0,
+                max_i_ka=1.0,
+            )
+        create_asymmetric_load(net, b2, p_a_mw=2.0, q_a_mvar=0.5, p_b_mw=0.5, q_b_mvar=0.1, p_c_mw=1.0, q_c_mvar=0.3)
+        runpp_3ph(net)
+        results.append((net.res_bus_3ph.copy(), net.res_ext_grid_3ph.copy()))
+
+    (bus_imp, eg_imp), (bus_line, eg_line) = results
+    assert np.allclose(bus_imp.values, bus_line.values)
+    assert np.allclose(eg_imp.values, eg_line.values)
+
+
 def test_shunt_3ph():
     net = pandapowerNet(name="test_shunt_3ph")
     b1 = create_bus(net, 20.0)
