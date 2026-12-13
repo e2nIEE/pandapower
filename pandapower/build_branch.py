@@ -1304,12 +1304,13 @@ def _calc_impedance_parameters_from_dataframe(net: pandapowerNet, zero_sequence=
     x_f = (xij * sn_factor) / sn_impedance * sn_net
     r_t = (rji * sn_factor) / sn_impedance * sn_net
     x_t = (xji * sn_factor) / sn_impedance * sn_net
-    # todo sn_factor + formulas in general for g_f, b_f, g_t, b_t
+    # admittances: g_i_pu_branch = g_i * sn_impedance / sn_net, and the base admittance of pf_3ph is
+    # 3 * sn_net / v**2, so sn_factor divides here
     # 2 because Bcf, Bct is divided by 2 in makeYbus (maybe change?)
-    g_f = 2 * (gi * sn_factor) * sn_impedance / sn_net
-    b_f = 2 * (bi * sn_factor) * sn_impedance / sn_net
-    g_t = 2 * (gj * sn_factor) * sn_impedance / sn_net
-    b_t = 2 * (bj * sn_factor) * sn_impedance / sn_net
+    g_f = 2 * (gi / sn_factor) * sn_impedance / sn_net
+    b_f = 2 * (bi / sn_factor) * sn_impedance / sn_net
+    g_t = 2 * (gj / sn_factor) * sn_impedance / sn_net
+    b_t = 2 * (bj / sn_factor) * sn_impedance / sn_net
     r_asym = r_t - r_f
     x_asym = x_t - x_f
     g_asym = g_t - g_f
