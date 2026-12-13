@@ -776,6 +776,32 @@ def test_replace_line_by_impedance_line_index(line_index):
     assert np.allclose(net_imp.res_bus.va_degree, net.res_bus.va_degree)
 
 
+def test_replace_line_by_impedance_sn_mva_after_skipped_line():
+    """A line skipped by only_valid_replace must not shift the sn_mva values of the following lines."""
+    net = pandapowerNet(name="test_replace_line_by_impedance_sn_mva_after_skipped_line")
+    b = create_buses(net, 3, vn_kv=0.4)
+    create_ext_grid(net, b[0])
+    create_lines(
+        net,
+        [b[0], b[1]],
+        [b[1], b[2]],
+        length_km=[0.1, 0.5],
+        line_params="NAYY 4x50 SE",
+        name=["first", "second"],
+        index=[5, 2],
+    )
+    net.line.loc[2, "c_nf_per_km"] = 0.0  # line 5 keeps its capacitance and is skipped
+
+    new_index = replace_line_by_impedance(net, index=[5, 2], sn_mva=[1.0, 2.0])
+
+    assert list(net.line.index) == [5]
+    assert len(new_index) == 1
+    assert net.impedance.at[new_index[0], "sn_mva"] == 2.0
+    z_base = 0.4**2 / 2.0
+    r_expected = net.line.r_ohm_per_km.at[5] * 0.5 / z_base  # same line type, so same r_ohm_per_km
+    assert np.isclose(net.impedance.at[new_index[0], "rft_pu"], r_expected)
+
+
 @pytest.mark.parametrize("replace_gen_or_ext_grid", [True, False])
 def test_replace_ext_grid_gen(replace_gen_or_ext_grid):
     net = example_simple()

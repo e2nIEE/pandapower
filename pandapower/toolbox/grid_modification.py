@@ -1327,10 +1327,10 @@ def replace_line_by_impedance(
 
     cols = net.line.columns
 
-    i = 0
     new_index = []
     idx: int
-    for idx, line_ in net.line.loc[index].iterrows():  # type: ignore[assignment]
+    # i follows the position in index (and sn_mva), also when a line is skipped
+    for i, (idx, line_) in enumerate(net.line.loc[index].iterrows()):  # type: ignore[assignment]
         if line_.c_nf_per_km or line_.g_us_per_km:
             if only_valid_replace:
                 index.remove(idx)
@@ -1363,7 +1363,6 @@ def replace_line_by_impedance(
                 in_service=line_.in_service,
             )
         )
-        i += 1
     _replace_group_member_element_type(net, index, "line", new_index, "impedance", detach_from_gr=False)
     drop_lines(net, index)
 
