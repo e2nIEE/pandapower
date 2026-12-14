@@ -27,7 +27,8 @@ def get_readme_ff():
         ("", ""),
         ("Numerical zero handling", ""),
         ("Branch currents", "Current magnitudes below 1e-3 A and their corresponding phase angles are set to zero."),
-        ("Bus voltages", "Voltage magnitudes at or below 1e-9 p.u. and their corresponding phase angles are set to zero."),
+        ("Bus voltages",
+         "Voltage magnitudes at or below 1e-9 p.u. and their corresponding phase angles are set to zero."),
         ("Reason", "Phase angles of numerical residual currents and voltages are not physically meaningful."),
         ("Note", "The tables contain numerically normalized results. Comparison tolerances remain unchanged.")
     ], columns=["Parameter", "Description"])
@@ -48,7 +49,7 @@ def get_readme_iec():
         ("", ""),
         ("Units", ""),
         ("Short-circuit currents", "kA"),
-        ("Sequence impedances", "Ohm"),
+        #  ("Sequence impedances", "Ohm"),
         ("", ""),
         ("Comparison", ""),
         ("Delta [%]", "Absolute relative deviation with CYME as reference, rounded to 5 decimal places."),
