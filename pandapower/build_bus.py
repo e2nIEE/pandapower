@@ -1046,3 +1046,8 @@ def _add_c_to_ppc(net, ppc):
                              " to be either 6% or 10% according to IEC 60909")
         ppc["bus"][lv_buses, C_MAX] = c_ns_max
         ppc["bus"][lv_buses, C_MIN] = c_ns_min
+
+    if not net["_options"]["iec_c_factors"]:
+        # Fault Flow: nominal pre-fault voltage
+        ppc["bus"][:, C_MAX] = 1.
+        ppc["bus"][:, C_MIN] = 1.

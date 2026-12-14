@@ -1184,7 +1184,7 @@ def _add_opf_options(net, trafo_loading, ac, v_debug=False, **kwargs):
 
 def _add_sc_options(net, fault, case, lv_tol_percent, tk_s, topology, 
                     z_fault_pu, kappa, ip, ith, branch_results,
-                    kappa_method, use_pre_fault_voltage):
+                    kappa_method, use_pre_fault_voltage, iec_c_factors):
     """
     creates dictionary for pf, opf and short circuit calculations from input parameters.
     """
@@ -1200,7 +1200,8 @@ def _add_sc_options(net, fault, case, lv_tol_percent, tk_s, topology,
         "ith": ith,
         "branch_results": branch_results,
         "kappa_method": kappa_method,
-        "use_pre_fault_voltage": use_pre_fault_voltage
+        "use_pre_fault_voltage": use_pre_fault_voltage,
+        "iec_c_factors": iec_c_factors
     }
     _add_options(net, options)
 

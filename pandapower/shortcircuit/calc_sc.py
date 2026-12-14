@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 def calc_sc(net, fault_bus=None, fault="LLL", case='max', lv_tol_percent=10, 
             topology="auto", ip=False, ith=False, tk_s=1., kappa_method="C", 
             r_fault_ohm=0., x_fault_ohm=0., branch_results=True, 
-            check_connectivity=True, use_pre_fault_voltage=False):
+            check_connectivity=True, use_pre_fault_voltage=False, iec_c_factors=True):
 
     """
     Calculates minimum or maximum symmetrical short-circuit currents.
@@ -150,7 +150,7 @@ def calc_sc(net, fault_bus=None, fault="LLL", case='max', lv_tol_percent=10,
                      recycle=None)
     _add_sc_options(net, fault=fault, case=case, lv_tol_percent=lv_tol_percent, tk_s=tk_s, topology=topology,
                     z_fault_pu=fault_impedance, kappa=kappa, ip=ip, ith=ith, branch_results=branch_results, 
-                    kappa_method=kappa_method, use_pre_fault_voltage=use_pre_fault_voltage)
+                    kappa_method=kappa_method, use_pre_fault_voltage=use_pre_fault_voltage, iec_c_factors=iec_c_factors)
     init_results(net, "sc")
 
     if fault in ("LLL", "LG", "LLG", "LL"):
