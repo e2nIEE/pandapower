@@ -773,7 +773,7 @@ def validate_from_ppc(ppc: dict, net: pandapowerNet, max_diff_values: dict | Non
             net[f"res_{et}"].loc[net._from_ppc_lookups["gen"].element.loc[is_et], res_cols].values
         )
 
-    pp_res["gen_p"] = ppc_res["gen"][:, :1]  # type: ignore[index]
+    pp_res["gen_p"] = pp_res["gen"][:, :1]  # type: ignore[index]
     pp_res["gen_q_sum_per_bus"] = _gen_q_per_bus_sum(pp_res["gen"][:, -1:], ppc)  # type: ignore[index]
 
     # --- log maximal differences the powerflow result comparison
