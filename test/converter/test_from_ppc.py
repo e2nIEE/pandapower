@@ -213,6 +213,8 @@ def test_from_ppc_trafo_positive_susceptance():
     ppc["bus"][:, [VM, VA]] = np.column_stack([vm, va])
     gen_bus = bus_pos.loc[ppc["gen"][:, GEN_BUS].astype(np.int64)].values
     ppc["gen"] = ppc["gen"].astype(np.float64)
+    # Refresh both source powers after changing transformer taps and charging.
+    ppc["gen"][:, PG] = (v * np.conj(ybus @ v)).real[gen_bus] * ppc["baseMVA"] + ppc["bus"][gen_bus, PD]
     ppc["gen"][:, QG] = (v * np.conj(ybus @ v)).imag[gen_bus] * ppc["baseMVA"] + ppc["bus"][gen_bus, QD]
     assert validate_from_ppc(ppc, net, max_diff_values=max_diff_values1)
 
