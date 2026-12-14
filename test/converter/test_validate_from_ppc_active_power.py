@@ -26,7 +26,8 @@ MAX_DIFF_VALUES = {
 
 @pytest.fixture(scope="module")
 def converted_case4gs_results():
-    reference = from_json(str(Path(test_path) / "converter" / "pypower_cases" / "case4gs.json"), convert=False)
+    with pytest.warns(DeprecationWarning, match="^This net is saved in older format,"):
+        reference = from_json(str(Path(test_path) / "converter" / "pypower_cases" / "case4gs.json"), convert=False)
     net = from_ppc(deepcopy(reference), f_hz=60)
     runpp(
         net,
