@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] protection documentation: the ``OCRelay`` class was not rendered (malformed ``autoclass`` directive and wrong module path), and the utility functions used in the protection tutorials (``create_sc_bus``, ``calc_faults_at_full_line``, ``plot_tripped_grid_protection_device``) have docstrings and a documentation page (#2401)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

@@ -42,6 +42,7 @@ As of now pandapower is capable of simulating fault scenario using:
     
     protection/oc_relay
     protection/fuse
+    protection/utility_functions
 
 .. seealso::
 	- *Netzschutztechnik-Anlagentechnik für elektrische Verteilungsnetze* by Walter Schossig, Thomas Schossig, 2018.

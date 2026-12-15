@@ -83,7 +83,31 @@ def _get_coords_from_line_idx(net: pandapowerNet, line_idx: pd.Index) -> list[tu
 
 
 def create_sc_bus(net_copy, sc_line_id, sc_fraction):
-    # This function creates a short-circuit location (a bus) on a line.
+    """
+    Creates a short-circuit location on a line: a new bus that splits the line at a fraction of its length.
+
+    The network is copied, so the given net is not changed. In the copy, the line keeps its index, runs from its
+    from_bus to the new bus and is shortened to ``sc_fraction`` of its length. A new line with the same impedance per
+    km and maximum current connects the new bus to the original to_bus with the remaining length. The new bus gets
+    the highest bus index (``max(net.bus.index) + 1``), the voltage level of the from_bus and coordinates interpolated
+    between the two line ends, and switches at the original to_bus are moved to the new line.
+
+    If the columns needed for the short-circuit calculation are missing, defaults are added and a message is printed:
+    ``s_sc_max_mva`` = 1000 and ``rx_max`` = 0.1 for ``net.ext_grid``, and ``k`` = 1 for ``net.sgen``.
+
+    Parameters:
+        net_copy: pandapower network (it is copied, not modified)
+        sc_line_id (int): index of the line where the short circuit is located
+        sc_fraction (float): location of the short circuit on the line, as a fraction of its length from the from_bus
+            (between 0 and 1)
+
+    Returns:
+        pandapowerNet: a copy of the network with the short-circuit bus, or None if ``sc_fraction`` is outside 0 to 1
+
+    Example:
+        >>> net_sc = create_sc_bus(net, sc_line_id=4, sc_fraction=0.5)
+        >>> calc_sc(net_sc, bus=max(net_sc.bus.index), branch_results=True)
+    """
     net = copy.deepcopy(net_copy)
     if sc_fraction < 0 or sc_fraction > 1:
         print("Please select line location that is between 0 and 1")
@@ -161,7 +185,23 @@ def create_sc_bus(net_copy, sc_line_id, sc_fraction):
 def calc_faults_at_full_line(
     net: pandapowerNet, line, location_step_size=0.01, start_location=0.01, end_location=1, sc_case="min"
 ):
-    # function to create sc at full line
+    """
+    Calculates the initial short-circuit current (ikss) for faults along a line.
+
+    For each location from ``start_location`` up to (not including) ``end_location``, in steps of
+    ``location_step_size``, a short-circuit bus is created with :func:`create_sc_bus` and ``calc_sc`` is run at it.
+
+    Parameters:
+        net: pandapower network (not modified)
+        line (int): index of the line
+        location_step_size (float): distance between fault locations, as a fraction of the line length. Default 0.01
+        start_location (float): first fault location, as a fraction of the line length. Default 0.01
+        end_location (float): fault locations stop before this fraction of the line length. Default 1
+        sc_case (str): "min" or "max", the case passed to ``calc_sc``. Default "min"
+
+    Returns:
+        list: ikss in kA at the short-circuit bus, one value per fault location
+    """
     i = 0
 
     fault_currents = []
@@ -476,7 +516,29 @@ def plot_tripped_grid(net: pandapowerNet, trip_decisions, sc_location, bus_size=
 def plot_tripped_grid_protection_device(
     net, trip_decisions, sc_location, sc_bus, bus_size=0.055, plot_annotations=True
 ):
-    # plot the tripped grid of net_sc with networks using ProtectionDevice class
+    """
+    Plots the grid after a short circuit, with the switches colored by how their protection device tripped.
+
+    The fault location is drawn in red. Switches that trip first are red, backup switches orange or yellow; switches
+    that do not trip are black. Works with networks whose protection devices use the ``ProtectionDevice`` classes
+    (e.g. ``OCRelay``, ``Fuse``). Nothing is plotted if no device trips.
+
+    Parameters:
+        net: pandapower network with the short-circuit bus (see :func:`create_sc_bus`) and short-circuit results
+            (``calc_sc`` with ``branch_results=True``)
+        trip_decisions (pandas.DataFrame): results of ``calculate_protection_times(net, scenario="sc")``
+        sc_location (float): location of the short circuit on the line, as a fraction of its length (only used for
+            the annotation)
+        sc_bus (int): index of the short-circuit bus, usually ``max(net.bus.index)``
+        bus_size (float): size of the bus symbols. Default 0.055
+        plot_annotations (bool): if True, annotates lines, switches and the fault location. Default True
+
+    Example:
+        >>> net_sc = create_sc_bus(net, sc_line_id=4, sc_fraction=0.5)
+        >>> calc_sc(net_sc, bus=max(net_sc.bus.index), branch_results=True)
+        >>> results = calculate_protection_times(net_sc, scenario="sc")
+        >>> plot_tripped_grid_protection_device(net_sc, results, sc_location=0.5, sc_bus=max(net_sc.bus.index))
+    """
     if MPLCURSORS_INSTALLED:
         mplcursors.cursor(hover=False)
 
