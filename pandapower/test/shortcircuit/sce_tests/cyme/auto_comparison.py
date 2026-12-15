@@ -118,6 +118,7 @@ def create_df_for_sc_comparison(pp_path, cyme_path):
     print(f"pandapower fault location: {net.bus.loc[fault_bus, 'name']}")
     net.line.endtemp_degree = 20  # has to be same as line operating temperature in CYME
     net.line.c0_nf_per_km = 0  # important for non-standard SC calculation
+    net.trafo["shift_degree"] = - net.trafo["shift_degree"]  # different conversion in CYME
 
     pp_rows = []
     pp_rows_bus = []
@@ -253,13 +254,26 @@ def compare_pp_cyme_sc(pp_path, cyme_path):
 
 ##
 if __name__ == "__main__":
-    # set paths and specify parameters
+    ## test series 1
     bus = 4
-    GRID_DIR = os.path.join(os.path.dirname(pp.__file__), "test", "shortcircuit", "sce_tests", "test_grids",
-                            "sce2027", )
+    GRID_DIR = os.path.join(os.path.dirname(pp.__file__), "test", "shortcircuit", "sce_tests", "test_grids", "sce2027")
     NET_PATH = os.path.join(GRID_DIR, f"{bus}_bus_grid.json")
     user = getpass.getuser()
     CYME_PATH = fr"C:\Users\{user}\Documents\CYME 9.6\Default 9.6\Studies\sce_{bus}_bus.zsxst"
+
+    # IEC
+    result_iec = compare_pp_cyme_iec_sc(NET_PATH, CYME_PATH)
+
+    # non-standard
+    result, result_bus = compare_pp_cyme_sc(NET_PATH, CYME_PATH)
+    result_failed = result.loc[~result["matching"]]
+    result_bus_failed = result_bus.loc[~result_bus["matching"]]
+
+    ## test series 2
+    GRID_DIR = os.path.join(os.path.dirname(pp.__file__), "test", "shortcircuit", "sce_tests", "test_grids", "sce2027")
+    NET_PATH = os.path.join(GRID_DIR, f"5_bus_grid_radial.json")
+    user = getpass.getuser()
+    CYME_PATH = fr"C:\Users\{user}\Documents\CYME 9.6\Default 9.6\Studies\sce_5_bus_radial.zsxst"
 
     # IEC
     result_iec = compare_pp_cyme_iec_sc(NET_PATH, CYME_PATH)

@@ -2,7 +2,6 @@ from pandapower.test.shortcircuit.sce_tests.cyme.auto_comparison import compare_
 from pandapower.test.shortcircuit.sce_tests.cyme.readme_excel import get_readme_iec, get_readme_ff
 import pandapower as pp
 import pandas as pd
-import numpy as np
 import os
 from openpyxl.utils import get_column_letter
 from openpyxl.styles import Font, Border, Side
@@ -20,7 +19,7 @@ def get_result_tables_iec(pp_path, cyme_path, save=False, save_name=None):
     # save to excel
     if save:
         save_name = save_name or "sc_iec_comparison.xlsx"
-        result["delta_pct"] = result["delta_pct"].replace([np.inf, -np.inf], np.nan)
+        result["delta_abs"] = result["delta_abs"].abs().round(5)
 
         sheets = {f: ["ikss_ka"] for f in faults}
         sheets["impedances"] = ["rk1_ohm", "xk1_ohm", "rk2_ohm", "xk2_ohm", "rk0_ohm", "xk0_ohm"]
@@ -39,10 +38,10 @@ def get_result_tables_iec(pp_path, cyme_path, save=False, save_name=None):
                       .sort_values(["_c", "_b"])
                       .drop(columns=["_c", "_b"]).reset_index(drop=True))
                 for q in qs:
-                    sub = (s[s["quantity"] == q][["bus_name", "case", "cyme", "pp", "delta_pct"]]
+                    sub = (s[s["quantity"] == q][["bus_name", "case", "cyme", "pp", "delta_abs"]]
                            .rename(columns={"cyme": f"{q}_cyme",
                                             "pp": f"{q}_pandapower",
-                                            "delta_pct": f"{q}_delta [%]"}))
+                                            "delta_abs": f"{q}_delta_abs"}))
                     df = df.merge(sub, on=["bus_name", "case"], how="left")
                 df.to_excel(writer, sheet_name=name, index=False)
                 adjust_excel_table(writer, name, df)
@@ -95,13 +94,11 @@ def get_result_tables_ff(pp_path, cyme_path, save=False, save_name=None):
                     for q in qs:
                         sub = s[s["quantity"] == q][keys + ["cyme", "pp", "delta_abs"]].copy()
 
-                        sub["delta_pct"] = np.abs(np.round(100 * sub["delta_abs"] / sub["cyme"], 5))
-                        sub["delta_pct"] = sub["delta_pct"].replace([np.inf, -np.inf], np.nan)
+                        sub["delta_abs"] = sub["delta_abs"].abs().round(9)
 
-                        sub = (sub.drop(columns="delta_abs")
-                               .rename(columns={"cyme": f"{q}_cyme",
-                                                "pp": f"{q}_pandapower",
-                                                "delta_pct": f"{q}_delta [%]"}))
+                        sub = sub.rename(columns={"cyme": f"{q}_cyme",
+                                                  "pp": f"{q}_pandapower",
+                                                  "delta_abs": f"{q}_delta_abs"})
 
                         df = df.merge(sub, on=keys, how="left")
 
@@ -133,6 +130,7 @@ def adjust_excel_table(writer, sheet_name, df):
 
 ##
 if __name__ == "__main__":
+    ## test series 1
     for bus in [4, 20]:
         cyme_path = os.path.join(GRID_DIR, f"sce_{bus}_bus.zsxst")
         pp_path = os.path.join(GRID_DIR, f"{bus}_bus_grid.json")
@@ -141,6 +139,15 @@ if __name__ == "__main__":
 
         result_iec = get_result_tables_iec(pp_path, cyme_path, save=False, save_name=save_path)
         result_ff, result_ff_bus =get_result_tables_ff(pp_path, cyme_path, save=False, save_name=save_path_ff)
+
+    ## test series 2
+    cyme_path = os.path.join(GRID_DIR, f"sce_5_bus_radial.zsxst")
+    pp_path = os.path.join(GRID_DIR, f"5_bus_grid_radial.json")
+    save_path = fr"C:\Users\lriedl\Documents\1_Projekte\SCE\result_tables\sc_iec_results_5bus_radial.xlsx"
+    save_path_ff = fr"C:\Users\lriedl\Documents\1_Projekte\SCE\result_tables\sc_ff_results_5bus_radial.xlsx"
+
+    result_iec = get_result_tables_iec(pp_path, cyme_path, save=True, save_name=save_path)
+    result_ff, result_ff_bus = get_result_tables_ff(pp_path, cyme_path, save=True, save_name=save_path_ff)
 
 
 ##

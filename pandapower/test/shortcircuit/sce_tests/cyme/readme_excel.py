@@ -21,7 +21,7 @@ def get_readme_ff():
         ("Phase angles", "degree"),
         ("", ""),
         ("Comparison", ""),
-        ("Delta [%]", "Absolute relative deviation with CYME as reference, rounded to 5 decimal places."),
+        ("Delta_abs", "Absolute deviation between CYME and pandapower, rounded to 9 decimal places."),
         ("Phase angles", "Angle differences are normalized to [-180, 180) degrees."),
         ("Empty delta fields", "Relative deviation is undefined if the CYME reference value is zero."),
         ("", ""),
@@ -52,6 +52,6 @@ def get_readme_iec():
         #  ("Sequence impedances", "Ohm"),
         ("", ""),
         ("Comparison", ""),
-        ("Delta [%]", "Absolute relative deviation with CYME as reference, rounded to 5 decimal places."),
+        ("Delta_abs", "Absolute deviation between CYME and pandapower, rounded to 5 decimal places."),
         ("Empty delta fields", "Relative deviation is undefined if the CYME reference value is zero.")
     ], columns=["Parameter", "Description"])
