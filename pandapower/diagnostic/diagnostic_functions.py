@@ -405,7 +405,9 @@ class TapPosWithoutTapChangerType(DiagnosticFunction[pandapowerNet, dict[str, li
                 else:
                     no_tap_changer = np.ones(len(table), dtype=bool)
                 if f"{tap}_dependency_table" in table.columns:
-                    no_tap_changer = no_tap_changer & ~table[f"{tap}_dependency_table"].eq(True).to_numpy(dtype=bool)
+                    no_tap_changer = no_tap_changer & ~table[f"{tap}_dependency_table"].eq(True).to_numpy(
+                        dtype=bool, na_value=False
+                    )
                 ignored = ignored | (off_neutral & no_tap_changer)
             if ignored.any():
                 results[element] = table.index[ignored].tolist()
@@ -427,9 +429,9 @@ class TapPosWithoutTapChangerType(DiagnosticFunction[pandapowerNet, dict[str, li
         # message body
         for element, indices in results.items():
             self.out.warning(
-                f"{element} {indices}: tap position differs from the neutral position, but tap_changer_type is not "
-                "set. The tap position is ignored in the power flow. Set tap_changer_type (e.g. 'Ratio') to model "
-                "the tap changer."
+                f"{element} {indices}: tap position differs from the neutral position, but the matching tap changer "
+                "type is not set (tap_changer_type for tap_pos, tap2_changer_type for tap2_pos). The tap position is "
+                "ignored in the power flow. Set the matching tap changer type (e.g. 'Ratio') to model the tap changer."
             )
 
         # message summary

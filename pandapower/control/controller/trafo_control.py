@@ -211,7 +211,9 @@ class TrafoController(Controller):
         else:
             no_tap_changer = np.ones(len(index), dtype=bool)
         if "tap_dependency_table" in table.columns:
-            no_tap_changer = no_tap_changer & ~table.loc[index, "tap_dependency_table"].eq(True).to_numpy(dtype=bool)
+            no_tap_changer = no_tap_changer & ~table.loc[index, "tap_dependency_table"].eq(True).to_numpy(
+                dtype=bool, na_value=False
+            )
         if no_tap_changer.any():
             logger.warning(
                 f"Trafo-Controller controls {self.element} {index[no_tap_changer].tolist()} without "

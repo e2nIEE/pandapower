@@ -6,6 +6,7 @@ import math
 from copy import deepcopy
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from pandapower.control import DiscreteTapControl
@@ -494,6 +495,14 @@ def test_discrete_tap_control_warns_without_tap_changer_type(caplog):
     assert not any("without tap_changer_type" in rec.getMessage() for rec in caplog.records)
     runpp(net, run_control=True)
     assert 0.99 <= net.res_bus.at[1, "vm_pu"] <= 1.01
+
+
+def test_discrete_tap_control_missing_tap_dependency_flag():
+    # a missing (NA) flag in a nullable tap_dependency_table column must not stop the controller from being created
+    for tap_changer_type in (None, "Ratio"):
+        net = _trafo_net_without_tap_changer_type(tap_changer_type)
+        net.trafo["tap_dependency_table"] = pd.Series([pd.NA] * len(net.trafo), index=net.trafo.index, dtype="boolean")
+        DiscreteTapControl(net, 0, vm_lower_pu=0.99, vm_upper_pu=1.01, side="lv")
 
 
 if __name__ == "__main__":

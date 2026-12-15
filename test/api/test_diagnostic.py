@@ -650,13 +650,19 @@ def test_tap_pos_without_tap_changer_type(test_net, diag_params, diag_errors, ca
     assert diag_function.diagnostic(net, **diag_params) is None
     net.trafo.loc[0, "tap_dependency_table"] = False
 
+    # a missing (NA) flag in a nullable tap_dependency_table column counts as False instead of failing the check
+    net.trafo["tap_dependency_table"] = pd.Series([pd.NA] * len(net.trafo), index=net.trafo.index, dtype="boolean")
+    assert diag_function.diagnostic(net, **diag_params) == {"trafo": [0]}
+    net.trafo["tap_dependency_table"] = False
+
     # the default diagnostic prints a warning for the transformers whose tap position is ignored
     diag = Diagnostic()
     with caplog.at_level("WARNING"):
         diag_results = diag.diagnose_network(net, report_style="compact", warnings_only=True)
     assert diag_results[check_function] == {"trafo": [0]}
     assert any(
-        rec.levelname == "WARNING" and "tap_changer_type is not set" in rec.getMessage() for rec in caplog.records
+        rec.levelname == "WARNING" and "matching tap changer type is not set" in rec.getMessage()
+        for rec in caplog.records
     )
 
 
