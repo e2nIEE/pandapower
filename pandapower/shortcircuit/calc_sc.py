@@ -144,7 +144,7 @@ def calc_sc(net, fault_bus=None, fault="LLL", case='max', lv_tol_percent=10,
     fault_impedance = (r_fault_ohm + x_fault_ohm * 1j) / base_r
 
     net["_options"] = {}
-    _add_ppc_options(net, calculate_voltage_angles=False, trafo_model=trafo_model,
+    _add_ppc_options(net, calculate_voltage_angles=not iec_c_factors, trafo_model=trafo_model,
                      check_connectivity=check_connectivity, mode="sc", switch_rx_ratio=2,
                      init_vm_pu=init_vm_pu, init_va_degree=init_va_degree, enforce_q_lims=False,
                      recycle=None)

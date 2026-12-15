@@ -7,15 +7,14 @@ import numpy as np
 import pandas as pd
 from copy import deepcopy
 from pandapower.auxiliary import _sum_by_group
-from pandapower.pypower.idx_bus import BASE_KV, VM, VA, PD, QD
-from pandapower.pypower.idx_brch import TAP
+from pandapower.pypower.idx_bus import BASE_KV, VM, VA, PD, QD, BUS_TYPE, REF
+from pandapower.pypower.idx_brch import TAP, F_BUS, T_BUS, SHIFT, BR_STATUS
 from pandapower.pypower.idx_brch_sc import IKSS_F, IKSS_T, IP_F, IP_T, ITH_F, ITH_T, \
     PKSS_F, QKSS_F, PKSS_T, QKSS_T, VKSS_MAGN_F, VKSS_MAGN_T, VKSS_ANGLE_F, VKSS_ANGLE_T, IKSS_ANGLE_F, IKSS_ANGLE_T
 from pandapower.pypower.idx_bus_sc import C_MIN, C_MAX, KAPPA, R_EQUIV, IKSSV, IP, ITH, \
     X_EQUIV, IKSSC, IKCV, M, V_G, K_SG, SKSS, \
     PHI_IKSSV_DEGREE, PHI_IKSSC_DEGREE, PHI_IKCV_DEGREE
 from pandapower.shortcircuit.impedance import _calc_zbus_diag
-
 import logging
 
 logger = logging.getLogger(__name__)
@@ -34,6 +33,10 @@ def _calc_ikss(net, ppci_0, ppci_1, ppci_2, bus_idx):
         V0 = np.full((n_bus, n_sc_bus), ppci_1["bus"][:, [VM]] * np.exp(np.deg2rad(ppci_1["bus"][:, [VA]]) * 1j))
     else:
         V0 = np.full((n_bus, n_sc_bus), ppci_1["bus"][bus_idx, C_MAX if case == "max" else C_MIN], dtype=np.complex128)
+
+        if not net._options.get("iec_c_factors", True):
+            angles = _init_sc_voltage_angles(ppci_1)
+            V0 *= np.exp(1j * np.deg2rad(angles[:, None]))
 
         if np.any(ppci_1["branch"][:, TAP] != 1):
             msg = "Calculation does not support calculation of voltages and branch powers for grids that have" \
@@ -487,3 +490,55 @@ def nan_minmax(a, rows, argminmax):
     minmax_a = np.zeros(a.shape[0], dtype=np.complex128)
     minmax_a[~rows_allnan] = aa[~rows_allnan, argminmax(np.abs(aa[~rows_allnan, :]), axis=1)]
     return minmax_a
+
+
+def _init_sc_voltage_angles(ppci):
+    """
+        Initialize pre-fault voltage angles based on the network topology and transformer phase shifts,
+        starting from the reference buses.
+
+        No power flow is performed and voltage magnitudes remain unchanged.
+        Raises an error if phase shifts are inconsistent or buses cannot be reached from a reference bus.
+
+        Returns the voltage angle of each bus in degrees.
+        """
+    n_bus = ppci["bus"].shape[0]
+    angles = np.full(n_bus, np.nan)
+    adjacency = [[] for _ in range(n_bus)]
+
+    for branch in ppci["branch"]:
+        if branch[BR_STATUS].real == 0:
+            continue
+
+        f = int(branch[F_BUS].real)
+        t = int(branch[T_BUS].real)
+        shift = branch[SHIFT].real
+
+        adjacency[f].append((t, -shift))
+        adjacency[t].append((f, shift))
+
+    ref_buses = np.where(ppci["bus"][:, BUS_TYPE] == REF)[0]
+    angles[ref_buses] = ppci["bus"][ref_buses, VA]
+
+    stack = list(ref_buses)
+
+    while stack:
+        f = stack.pop()
+
+        for t, shift in adjacency[f]:
+            angle = angles[f] + shift
+
+            if np.isnan(angles[t]):
+                angles[t] = angle
+                stack.append(t)
+            else:
+                delta = (angles[t] - angle + 180) % 360 - 180
+
+                if not np.isclose(delta, 0, atol=1e-8):
+                    raise ValueError("Inconsistent transformer phase shifts")
+
+    if np.any(np.isnan(angles)):
+        raise ValueError("Missing reference bus for voltage angle initialization")
+
+    return angles
+

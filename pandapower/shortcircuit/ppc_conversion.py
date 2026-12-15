@@ -11,7 +11,7 @@ from pandapower.pd2ppc import _pd2ppc, _ppc2ppci
 from pandapower.auxiliary import _add_auxiliary_elements, _sum_by_group
 from pandapower.build_branch import get_trafo_values, _transformer_correction_factor
 from pandapower.pypower.idx_bus import GS, BS, BASE_KV
-from pandapower.pypower.idx_brch import BR_X, BR_R, T_BUS, F_BUS
+from pandapower.pypower.idx_brch import BR_X, BR_R, T_BUS, F_BUS, SHIFT
 from pandapower.pypower.idx_bus_sc import C_MIN, C_MAX, K_G, K_SG, V_G, \
     PS_TRAFO_IX, GS_P, BS_P, KAPPA, GS_GEN, BS_GEN
 from pandapower.pypower.idx_brch_sc import K_T, K_ST
@@ -32,6 +32,10 @@ def _create_ppc(net, sequence=1):
     _check_sc_data_integrity(net)
     _add_auxiliary_elements(net)
     ppc, _ = _pd2ppc(net)
+
+    # Reverse phase shifts for the negative sequence in Fault Flow
+    if sequence == 2 and not net._options.get("iec_c_factors", True):
+        ppc["branch"][:, SHIFT] *= -1
 
     # Add parameter K into ppc
     _add_kt(net, ppc)
@@ -70,7 +74,8 @@ def _add_kt(net, ppc):
         bus_index = bus_lookup[get_trafo_values(trafo_df, "lv_bus")]
         column_index = C_MAX if case == "max" else C_MIN
         c = ppc["bus"][bus_index, column_index]
-        kt = _transformer_correction_factor(trafo_df, trafo_df.vk_percent, trafo_df.vkr_percent, trafo_df.sn_mva, c, case)
+        kt = _transformer_correction_factor(trafo_df, trafo_df.vk_percent, trafo_df.vkr_percent, trafo_df.sn_mva, c,
+                                            case, iec_c_factors=net._options.get("iec_c_factors", True))
         branch[f:t, K_T] = kt
 
 

@@ -482,7 +482,8 @@ def _calc_r_x_y_from_dataframe(net, trafo_df, vn_trafo_lv, vn_lv, ppc, sequence=
             # kt should be only calculated for network transformers (IEC 60909-0:2016 section 6.3.3)
             if not net._options.get("use_pre_fault_voltage", False):
                 kt = _transformer_correction_factor(
-                    trafo_df, trafo_df.vk_percent, trafo_df.vkr_percent, trafo_df.sn_mva, c, case)
+                    trafo_df, trafo_df.vk_percent, trafo_df.vkr_percent, trafo_df.sn_mva, c, case,
+                    iec_c_factors=net._options.get("iec_c_factors", True))
                 r *= kt
                 x *= kt
     else:
@@ -1325,7 +1326,7 @@ def _end_temperature_correction_factor(net, short_circuit=False, dc=False):
     return r_correction_for_temperature
 
 
-def _transformer_correction_factor(trafo_df, vk, vkr, sn, c, case):
+def _transformer_correction_factor(trafo_df, vk, vkr, sn, c, case, iec_c_factors=True):
     """
         2W-Transformer impedance correction factor in short circuit calculations,
         based on the IEC 60909-0:2016 standard.
@@ -1335,6 +1336,10 @@ def _transformer_correction_factor(trafo_df, vk, vkr, sn, c, case):
             sn: transformer rating, kVA
             c: voltage factor to account for worst-case currents, based on the lv side
             case: maximum or minimum fault calculation, different calculation of correction factor
+            iec_c_factors: bool, default True
+                    If True, apply the transformer impedance correction factor K_T according to IEC 60909.
+                    If False, disable the impedance correction (K_T = 1) for non-standard short circuit calculations
+                    (Fault Flow), which use the uncorrected transformer impedance.
 
         Returns:
             kt: transformer impedance correction factor for short-circuit calculations
@@ -1344,6 +1349,9 @@ def _transformer_correction_factor(trafo_df, vk, vkr, sn, c, case):
     trafo_df
 
         """
+
+    if not iec_c_factors:
+        return np.ones(len(trafo_df))
 
     if "power_station_unit" in trafo_df.columns:
         power_station_unit = trafo_df.power_station_unit.fillna(False).values.astype(bool)
@@ -1385,13 +1393,13 @@ def _trafo_df_from_trafo3w(net, sequence=1):
         else:
             mode_tmp = "type_c" if mode == "sc" and net._options.get("use_pre_fault_voltage", False) else mode
             _calculate_sc_voltages_of_equivalent_transformers(t3, trafo2, mode_tmp, characteristic=net.get(
-                'characteristic'))
+                'characteristic'), net=net)
     elif sequence == 0:
         if mode != "sc":
             raise NotImplementedError(
                 "0 seq impedance calculation only implemented for short-circuit calculation!")
         case = net._options.get("case", 'max')
-        _calculate_sc_voltages_of_equivalent_transformers_zero_sequence(t3, trafo2, case)
+        _calculate_sc_voltages_of_equivalent_transformers_zero_sequence(t3, trafo2, case, iec_c_factors=net._options.get("iec_c_factors", True))
     else:
         raise UserWarning("Unsupported sequence for trafo3w convertion")
     _calculate_3w_tap_changers(t3, trafo2, sides)
@@ -1454,7 +1462,10 @@ def _calculate_sc_voltages_of_equivalent_transformers(
     vkr_2w_delta = z_br_to_bus_vector(vkr_3w, sn)
     # TODO for 3wtrafos respect also C_MIN
     if mode == "sc":
-        kt = _transformer_correction_factor(t3, vk_3w, vkr_3w, sn, 1.1, "max")
+        iec_c_factors = net._options.get("iec_c_factors", True) if net is not None else True
+        kt = _transformer_correction_factor(
+            t3, vk_3w, vkr_3w, sn, 1.1, "max",
+            iec_c_factors=iec_c_factors)
         vk_2w_delta *= kt
         vkr_2w_delta *= kt
     vki_2w_delta = np.sqrt(vk_2w_delta ** 2 - vkr_2w_delta ** 2)
@@ -1468,7 +1479,7 @@ def _calculate_sc_voltages_of_equivalent_transformers(
     t2["sn_mva"] = {"hv": sn[0, :], "mv": sn[1, :], "lv": sn[2, :]}
 
 
-def _calculate_sc_voltages_of_equivalent_transformers_zero_sequence(t3, t2, case):
+def _calculate_sc_voltages_of_equivalent_transformers_zero_sequence(t3, t2, case, iec_c_factors=True):
     vk_3w = np.stack([t3.vk_hv_percent.values, t3.vk_mv_percent.values, t3.vk_lv_percent.values])
     vkr_3w = np.stack([t3.vkr_hv_percent.values, t3.vkr_mv_percent.values, t3.vkr_lv_percent.values])
     vk0_3w = np.stack([t3.vk0_hv_percent.values, t3.vk0_mv_percent.values, t3.vk0_lv_percent.values])
@@ -1480,7 +1491,7 @@ def _calculate_sc_voltages_of_equivalent_transformers_zero_sequence(t3, t2, case
 
     # Only for "sc", calculated with positive sequence value
     # TODO for 3wtrafos respect also C_MIN
-    kt = _transformer_correction_factor(t3, vk_3w, vkr_3w, sn, 1.1, case)
+    kt = _transformer_correction_factor(t3, vk_3w, vkr_3w, sn, 1.1, case, iec_c_factors=iec_c_factors)
     vk0_2w_delta *= kt
     vkr0_2w_delta *= kt
 

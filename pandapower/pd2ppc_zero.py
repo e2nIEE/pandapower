@@ -271,7 +271,8 @@ def _add_trafo_sc_impedance_zero(net, ppc, trafo_df=None, k_st=None):
             column_index = C_MAX if case == "max" else C_MIN
             c = ppc["bus"][bus_index, column_index]
             if not net._options["use_pre_fault_voltage"]:
-                kt = _transformer_correction_factor(trafos, vk_percent, vkr_percent, sn_trafo_mva, c, case)
+                kt = _transformer_correction_factor(trafos, vk_percent, vkr_percent, sn_trafo_mva, c, case,
+                                                    iec_c_factors=net._options.get("iec_c_factors", True))
                 if isinstance(kt, np.ndarray) and np.all(kt == kt[0]):
                     kt = float(kt [0])
                 z0_k *= kt
