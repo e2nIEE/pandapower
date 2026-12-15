@@ -1109,7 +1109,6 @@ def test_fullgrid_bus(fullgrid_v3):
     assert element_2["SubGeographicalRegion_id"].item() == "_6df55e8a-9028-4292-bf5e-33cfb9eb3430"
     assert element_2["SubGeographicalRegion_name"].item() == "ELIA-Brussels"
 
-    # 380 kV bus
     element_3 = fullgrid_v3.bus[fullgrid_v3.bus["origin_id"] == "_d2489a52-7225-49de-9fe0-22f1af25476d"]
     assert element_3["name"].item() == "BE-Busbar_1"
     assert element_3["vn_kv"].item() == pytest.approx(380.0, abs=0.000001)
@@ -1127,7 +1126,6 @@ def test_fullgrid_bus(fullgrid_v3):
     assert element_3["GeographicalRegion_name"].item() == "BE"
     assert element_3["SubGeographicalRegion_name"].item() == "ELIA-Brussels"
 
-    # 10.5 kV bus
     element_4 = fullgrid_v3.bus[fullgrid_v3.bus["origin_id"] == "_c9d59e6b-7f84-431e-a521-2af97ba77125"]
     assert element_4["name"].item() == "BE-Busbar_4"
     assert element_4["vn_kv"].item() == pytest.approx(10.5, abs=0.000001)
