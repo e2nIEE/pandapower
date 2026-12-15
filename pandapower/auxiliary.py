@@ -1730,6 +1730,11 @@ def _add_dcline_gens(net: pandapowerNet) -> None:
     """
     from pandapower.create import create_gen
 
+    # The OPF dispatches the dcline through these generators, so they must be controllable.
+    # Without a "controllable" column all generators are controllable. If the column exists,
+    # create_gen would fill in False and the OPF would fix the dcline at its p_mw set point.
+    controllable = {"controllable": True} if "controllable" in net.gen.columns else {}
+
     for dctab in net.dcline.itertuples():
         p_mw: float = np.abs(dctab.p_mw)  # type: ignore[operator]
         p_loss: float = p_mw * (1 - dctab.loss_percent / 100) - dctab.loss_mw  # type: ignore[assignment,operator]
@@ -1755,7 +1760,13 @@ def _add_dcline_gens(net: pandapowerNet) -> None:
             p_max = 0
             p_min = -max_p_mw
 
-        kwargs_to = {"bus": dctab.to_bus, "p_mw": p_to, "vm_pu": dctab.vm_to_pu, "in_service": dctab.in_service}
+        kwargs_to = {
+            "bus": dctab.to_bus,
+            "p_mw": p_to,
+            "vm_pu": dctab.vm_to_pu,
+            "in_service": dctab.in_service,
+            **controllable,
+        }
 
         if hasattr(dctab, "min_p_mw") or hasattr(dctab, "max_p_mw"):
             kwargs_to["max_p_mw"] = p_max
@@ -1774,6 +1785,7 @@ def _add_dcline_gens(net: pandapowerNet) -> None:
             "in_service": dctab.in_service,
             "min_p_mw": -p_max,
             "max_p_mw": -p_min,
+            **controllable,
         }
 
         if hasattr(dctab, "max_p_mw") or hasattr(dctab, "min_p_mw"):

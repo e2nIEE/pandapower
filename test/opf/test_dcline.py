@@ -10,13 +10,14 @@ from pandapower.create import (
     create_buses,
     create_dcline,
     create_ext_grid,
+    create_gen,
     create_lines,
     create_load,
     create_poly_cost,
     create_pwl_cost,
 )
 from pandapower.network import pandapowerNet
-from pandapower.run import runopp, runpp
+from pandapower.run import rundcopp, runopp, runpp
 from test.consistency_checks import consistency_checks
 
 logger = logging.getLogger(__name__)
@@ -63,6 +64,34 @@ def test_dcline_reverse(dcline_net):
     net.dcline.p_mw = -200.0
     runpp(net)
     assert allclose(net.res_ext_grid.p_mw, [-196.358, 1008.311], atol=1e-3)
+
+
+@pytest.mark.parametrize("dcline_cost", [15.0, 1.0])
+def test_dcline_dispatch_with_controllable_gen(dcline_net, dcline_cost):
+    """
+    The OPF must dispatch the dcline also when the net has a "controllable" column in net.gen.
+    Before, the dcline generators got controllable=False and the dcline stayed at its p_mw set point.
+    """
+    net = dcline_net
+    net.line["max_loading_percent"] = 1000
+    create_gen(net, 3, p_mw=0.0, min_p_mw=0.0, max_p_mw=100.0, controllable=True)
+    create_poly_cost(net, 0, "gen", cp1_eur_per_mw=50)
+    create_poly_cost(net, 0, "ext_grid", cp1_eur_per_mw=10)
+    create_poly_cost(net, 1, "ext_grid", cp1_eur_per_mw=20)
+    create_poly_cost(net, 4, "dcline", cp1_eur_per_mw=dcline_cost)
+    rundcopp(net)
+
+    assert isclose(net.res_gen.at[0, "p_mw"], 0, atol=1e-3)
+    assert net.gen.controllable.all()
+    if dcline_cost == 15.0:
+        # 10 + 15 EUR/MW over the dcline is more expensive than 20 EUR/MW at the other ext_grid
+        # only the fixed loss_mw of 0.5 MW flows over the dcline
+        assert net.res_dcline.at[4, "p_from_mw"] < 1
+        assert net.res_ext_grid.at[1, "p_mw"] > 799
+    else:
+        # 10 + 1 EUR/MW over the dcline is cheaper, so the load is supplied over the dcline
+        assert isclose(net.res_ext_grid.at[1, "p_mw"], 0, atol=1e-3)
+        assert net.res_dcline.at[4, "p_from_mw"] > 800
 
 
 @pytest.mark.xfail(
