@@ -16,7 +16,7 @@ from pandapower.create import (
     create_pwl_cost,
 )
 from pandapower.network import pandapowerNet
-from pandapower.run import runopp, runpp
+from pandapower.run import rundcopp, runopp, runpp
 from test.consistency_checks import consistency_checks
 
 logger = logging.getLogger(__name__)
@@ -160,6 +160,25 @@ def test_dcline_dispatch3(dcline_net):
     assert (net.res_dcline.at[4, "p_to_mw"]) < 1e3
     assert net.res_ext_grid.p_mw.at[1] < 1
     assert isclose(net.res_cost, net.res_dcline.at[4, "p_from_mw"] * 1.5)
+
+
+def test_dcline_pwl_cost_uneven_slopes(dcline_net):
+    """
+    A dcline pwl cost with different slopes must be applied to the transferred power.
+    Transfer is cheap up to 300 MW and expensive above, so the DC OPF should transfer
+    exactly 300 MW from the cheaper ext_grid.
+    """
+    net = dcline_net
+    net.line["max_loading_percent"] = 1000
+    create_poly_cost(net, 0, "ext_grid", cp1_eur_per_mw=10)
+    create_poly_cost(net, 1, "ext_grid", cp1_eur_per_mw=20)
+    create_pwl_cost(net, 4, "dcline", [[0, 300, 1], [300, 1000, 30]])
+    rundcopp(net)
+
+    assert isclose(net.res_dcline.at[4, "p_from_mw"], 300, atol=1e-3)
+    p_eg1 = 800 + net.res_dcline.at[4, "p_to_mw"]
+    assert allclose(net.res_ext_grid.p_mw.values, [300, p_eg1], atol=1e-3)
+    assert isclose(net.res_cost, 300 * 10 + p_eg1 * 20 + 300 * 1, atol=1e-2)
 
 
 if __name__ == "__main__":

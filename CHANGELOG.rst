@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] OPF: ``pwl_cost`` of loads, storages and dclines with different slopes took the wrong segment. The ppc generator power of these elements is minus the element power, but the cost points were only negated, which gives the right cost for a single slope but not when the slopes differ. E.g. a controllable load that values the first 0.1 MW at 3 EUR/MW and the next 0.05 MW at 1 EUR/MW, with energy at 2 EUR/MW, was dispatched to 0 MW with ``res_cost`` 0.2 instead of 0.1 MW with ``res_cost`` -0.1, and a dcline that is cheap up to 300 MW and expensive above transferred 0 MW. The cost points are now mirrored to the generator power. Costs with one slope or equal slopes give the same results as before
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
