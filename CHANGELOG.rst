@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] short-circuit ``calc_sc`` with ``use_pre_fault_voltage=True`` (Type C) and converter-fed ``sgen`` elements: pair pre-fault bus voltage angles with deduplicated sorted converter bus indices rather than ``sgen`` row order (fixing row-order-dependent ``ikss_ka`` and multi-converter same-bus ``ValueError``), flatten Type C ``sgen`` current injections to 1D so ``current_angle_degree`` combines elementwise across multiple converters, and return early on empty fault passes such as out-of-service or power-station-unit-only requests (#3369)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

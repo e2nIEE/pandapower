@@ -7,7 +7,9 @@ import pytest
 from pandapower.create import (
     create_buses,
     create_ext_grid,
+    create_gen,
     create_lines,
+    create_load,
     create_sgen,
     create_sgens,
     create_transformer_from_parameters,
@@ -15,7 +17,9 @@ from pandapower.create import (
 from pandapower.network import pandapowerNet
 from pandapower.networks.tutorial_networks import simplest_test_grid
 from pandapower.pypower.idx_brch import BR_R, BR_X
-from pandapower.shortcircuit.calc_sc import calc_sc
+from pandapower.run import runpp
+from pandapower.shortcircuit.calc_sc import _init_ppc, calc_sc
+from pandapower.shortcircuit.currents import _current_source_current
 
 
 def wind_park_grid(case):
@@ -417,6 +421,193 @@ def test_wind_power_station_unit():
     assert np.isclose(net.res_bus_sc.at[0, "skss_mw"], skss_block_mw, rtol=0, atol=1e-9)
     assert np.isclose(net.res_bus_sc.at[0, "rk_ohm"], z_block.real, rtol=0, atol=1e-9)
     assert np.isclose(net.res_bus_sc.at[0, "xk_ohm"], z_block.imag, rtol=0, atol=1e-9)
+
+
+def _type_c_sgen_test_grid(sgen_buses, sgen_specs=None, bus_indices=None, sn_mva=17.0):
+    net = pandapowerNet(name="type_c_sgen_test_grid", sn_mva=sn_mva)
+    b0, b1, b2 = create_buses(net, 3, vn_kv=20.0, index=bus_indices)
+    create_ext_grid(net, b0, s_sc_max_mva=500.0, rx_max=0.1)
+    create_lines(
+        net,
+        [b0, b1],
+        [b1, b2],
+        [10.0, 10.0],
+        line_params={"r_ohm_per_km": 0.1, "x_ohm_per_km": 0.4, "c_nf_per_km": 0.0, "max_i_ka": 1.0},
+    )
+    create_load(net, b1, p_mw=15.0, q_mvar=5.0)
+    create_load(net, b2, p_mw=5.0, q_mvar=2.0)
+    bus_map = {0: b0, 1: b1, 2: b2}
+    if sgen_specs is None:
+        sgen_specs = [{"sn_mva": 5.0, "k": 1.2, "kappa": 1.0} for _ in sgen_buses]
+    for bus_key, spec in zip(sgen_buses, sgen_specs, strict=True):
+        create_sgen(net, bus_map[bus_key], p_mw=0.0, **spec)
+    runpp(net)
+    return net, (b0, b1, b2)
+
+
+def _expected_type_c_ikss_ka(net, bus_ids, sgen_angles_deg=None):
+    # Analytical 3-bus IEC 60909 Type C nodal reference built directly from circuit parameters.
+    vn_kv, sn_mva = 20.0, net.sn_mva
+    base_z = vn_kv**2 / sn_mva
+    base_i = vn_kv * np.sqrt(3) / sn_mva
+    z_ext = (0.1 + 1j) / np.sqrt(1 + 0.1**2) * (1.1 * vn_kv**2 / 500.0) / base_z
+    y_line = base_z / (1.0 + 4.0j)
+    vm = net.res_bus.loc[list(bus_ids), "vm_pu"].to_numpy()
+    va = np.deg2rad(net.res_bus.loc[list(bus_ids), "va_degree"].to_numpy())
+    v0 = vm * np.exp(1j * va)
+    y_load = np.array([0.0, (15.0 - 5.0j) / sn_mva / vm[1] ** 2, (5.0 - 2.0j) / sn_mva / vm[2] ** 2])
+    ybus = np.array(
+        [[1.0 / z_ext + y_line, -y_line, 0.0], [-y_line, 2.0 * y_line, -y_line], [0.0, -y_line, y_line]],
+        dtype=np.complex128,
+    ) + np.diag(y_load)
+    zbus = np.linalg.inv(ybus)
+    ikss1_pu = v0[0] / zbus[0, 0]
+    v_rot = v0 - ikss1_pu * zbus[:, 0]
+    i_inj = np.zeros(3, dtype=np.complex128)
+    for idx in (1, 2):
+        dv = vm[idx] - abs(v_rot[idx])
+        mag = min(1.2 * dv, 1.0) * (5.0 / sn_mva)
+        ang = -np.angle(zbus[idx, idx]) + va[idx] if sgen_angles_deg is None else np.deg2rad(sgen_angles_deg[idx])
+        i_inj[idx] = mag * np.exp(1j * ang)
+    return (abs(ikss1_pu) + abs((zbus[0, :] @ i_inj) / zbus[0, 0])) / base_i
+
+
+@pytest.mark.parametrize("inverse_y", (True, False), ids=("Inverse Y", "LU factorization"))
+def test_type_c_sgen_angle_pairing_and_same_bus_aggregation(inverse_y):
+    # Reversing sgen row order must not change Type C short-circuit results,
+    # even with non-monotonic bus indices and distinct pre-fault bus angles.
+    net_12, (b0_12, _, _) = _type_c_sgen_test_grid([1, 2], bus_indices=[10, 5, 20])
+    calc_sc(
+        net_12, bus=b0_12, fault="3ph", case="max", use_pre_fault_voltage=True, inverse_y=inverse_y, branch_results=True
+    )
+
+    net_21, buses_21 = _type_c_sgen_test_grid([2, 1], bus_indices=[10, 5, 20])
+    b0_21 = buses_21[0]
+    calc_sc(
+        net_21, bus=b0_21, fault="3ph", case="max", use_pre_fault_voltage=True, inverse_y=inverse_y, branch_results=True
+    )
+
+    assert np.isclose(
+        net_12.res_bus_sc.at[b0_12, "ikss_ka"], net_21.res_bus_sc.at[b0_21, "ikss_ka"], rtol=0, atol=1e-12
+    )
+    assert np.allclose(net_12.res_line_sc.ikss_ka.values, net_21.res_line_sc.ikss_ka.values, rtol=0, atol=1e-12)
+
+    # Verify against independent 3-bus analytical nodal superposition for both solver paths.
+    ikss_expected = _expected_type_c_ikss_ka(net_21, buses_21)
+    assert np.isclose(net_21.res_bus_sc.at[b0_21, "ikss_ka"], ikss_expected, rtol=0, atol=1e-12)
+
+    # Multiple converters at the same bus must aggregate without shape mismatch
+    # and match an equivalent single converter of combined sn_mva.
+    net_two, (b0_two, _, _) = _type_c_sgen_test_grid(
+        [1, 1],
+        [{"sn_mva": 2.0, "k": 1.2, "kappa": 1.0}, {"sn_mva": 3.0, "k": 1.2, "kappa": 1.0}],
+    )
+    calc_sc(net_two, bus=b0_two, fault="3ph", case="max", use_pre_fault_voltage=True, inverse_y=inverse_y)
+
+    net_one, (b0_one, _, _) = _type_c_sgen_test_grid([1], [{"sn_mva": 5.0, "k": 1.2, "kappa": 1.0}])
+    calc_sc(net_one, bus=b0_one, fault="3ph", case="max", use_pre_fault_voltage=True, inverse_y=inverse_y)
+
+    assert np.isclose(
+        net_two.res_bus_sc.at[b0_two, "ikss_ka"], net_one.res_bus_sc.at[b0_one, "ikss_ka"], rtol=0, atol=1e-12
+    )
+
+
+@pytest.mark.parametrize("inverse_y", (True, False), ids=("Inverse Y", "LU factorization"))
+def test_type_c_sgen_explicit_current_angle_multiple_converters(inverse_y):
+    # Multiple converters with explicit current_angle_degree under Type C must combine
+    # elementwise (1D) rather than broadcasting into an (n, n) matrix.
+    net_12, buses_12 = _type_c_sgen_test_grid([1, 2])
+    b0_12 = buses_12[0]
+    net_12.sgen["current_angle_degree"] = [-80.0, -70.0]
+    calc_sc(net_12, bus=b0_12, fault="3ph", case="max", use_pre_fault_voltage=True, inverse_y=inverse_y)
+
+    net_21, (b0_21, _, _) = _type_c_sgen_test_grid([2, 1])
+    net_21.sgen["current_angle_degree"] = [-70.0, -80.0]
+    calc_sc(net_21, bus=b0_21, fault="3ph", case="max", use_pre_fault_voltage=True, inverse_y=inverse_y)
+
+    assert np.isclose(
+        net_12.res_bus_sc.at[b0_12, "ikss_ka"], net_21.res_bus_sc.at[b0_21, "ikss_ka"], rtol=0, atol=1e-12
+    )
+    ikss_expected = _expected_type_c_ikss_ka(net_12, buses_12, sgen_angles_deg={1: -80.0, 2: -70.0})
+    assert np.isclose(net_12.res_bus_sc.at[b0_12, "ikss_ka"], ikss_expected, rtol=0, atol=1e-12)
+
+    # Opposite angles of equal magnitude at the same bus cancel to zero converter contribution.
+    net_cancel, (b0_c, _, _) = _type_c_sgen_test_grid(
+        [1, 1],
+        [{"sn_mva": 5.0, "k": 1.2, "kappa": 1.0}, {"sn_mva": 5.0, "k": 1.2, "kappa": 1.0}],
+    )
+    net_cancel.sgen["current_angle_degree"] = [-90.0, 90.0]
+    calc_sc(net_cancel, bus=b0_c, fault="3ph", case="max", use_pre_fault_voltage=True, inverse_y=inverse_y)
+
+    net_nosgen, (b0_n, _, _) = _type_c_sgen_test_grid([])
+    calc_sc(net_nosgen, bus=b0_n, fault="3ph", case="max", use_pre_fault_voltage=True, inverse_y=inverse_y)
+
+    assert not np.isclose(
+        net_12.res_bus_sc.at[b0_12, "ikss_ka"], net_nosgen.res_bus_sc.at[b0_n, "ikss_ka"], rtol=0, atol=1e-4
+    )
+    assert np.isclose(
+        net_cancel.res_bus_sc.at[b0_c, "ikss_ka"], net_nosgen.res_bus_sc.at[b0_n, "ikss_ka"], rtol=0, atol=1e-12
+    )
+
+
+def test_type_c_sgen_multi_column_v_ikss_raises():
+    # Multi-column Type C V_ikss must raise rather than silently flattening into corrupted currents.
+    net, (b0, _, _) = _type_c_sgen_test_grid([1, 2])
+    calc_sc(net, bus=b0, fault="3ph", case="max", use_pre_fault_voltage=True)
+    _, ppci = _init_ppc(net)
+    ppci["internal"]["baseI"] = np.ones(len(ppci["bus"]))
+    ppci["internal"]["V_ikss"] = np.zeros((len(ppci["bus"]), 2), dtype=np.complex128)
+    with pytest.raises(ValueError, match="cannot select an axis to squeeze out"):
+        _current_source_current(net, ppci, np.array([0, 1]))
+
+
+@pytest.mark.parametrize("inverse_y", (True, False), ids=("Inverse Y", "LU factorization"))
+def test_type_c_sgen_empty_general_fault_pass(inverse_y):
+    # Faulting an out-of-service bus with an in-service converter should return NaN, not raise.
+    net_oos = pandapowerNet(name="type_c_oos_bus")
+    b0, b1 = create_buses(net_oos, 2, vn_kv=20.0)
+    net_oos.bus.loc[b1, "in_service"] = False
+    create_ext_grid(net_oos, b0, s_sc_max_mva=500.0, rx_max=0.1)
+    create_sgen(net_oos, b0, p_mw=0.0, sn_mva=5.0, k=1.2, kappa=1.0)
+    runpp(net_oos)
+    calc_sc(net_oos, bus=b1, fault="3ph", case="max", use_pre_fault_voltage=True, inverse_y=inverse_y)
+    assert np.isnan(net_oos.res_bus_sc.at[b1, "ikss_ka"])
+
+    # Faulting only a power-station unit generator bus leaves the general fault pass empty.
+    net_psu = pandapowerNet(name="type_c_psu_gen_bus")
+    bhv, blv = create_buses(net_psu, 2, vn_kv=[110.0, 10.5])
+    create_ext_grid(net_psu, bhv, s_sc_max_mva=2000.0, rx_max=0.1)
+    t = create_transformer_from_parameters(
+        net_psu,
+        bhv,
+        blv,
+        sn_mva=100.0,
+        vn_hv_kv=110.0,
+        vn_lv_kv=10.5,
+        vk_percent=12.0,
+        vkr_percent=0.5,
+        pfe_kw=0.0,
+        i0_percent=0.0,
+        power_station_unit=True,
+        oltc=True,
+    )
+    create_gen(
+        net_psu,
+        blv,
+        p_mw=50.0,
+        vm_pu=1.0,
+        vn_kv=10.5,
+        sn_mva=100.0,
+        xdss_pu=0.18,
+        rdss_ohm=0.005,
+        cos_phi=0.85,
+        power_station_trafo=t,
+    )
+    create_sgen(net_psu, bhv, p_mw=0.0, sn_mva=10.0, k=1.2, kappa=1.0)
+    runpp(net_psu)
+    calc_sc(net_psu, bus=blv, fault="3ph", case="max", use_pre_fault_voltage=True, inverse_y=inverse_y)
+    assert np.isfinite(net_psu.res_bus_sc.at[blv, "ikss_ka"])
+    assert net_psu.res_bus_sc.at[blv, "ikss_ka"] > 0.0
 
 
 if __name__ == "__main__":
