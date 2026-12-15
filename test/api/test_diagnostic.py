@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 from packaging.version import Version
 
-from pandapower.create import create_ext_grid, create_switch
+from pandapower.create import create_buses, create_ext_grid, create_switch, create_transformer_from_parameters
 from pandapower.diagnostic.diagnostic import Diagnostic
 from pandapower.diagnostic.diagnostic_functions import (
     CheckDCPowerflow,
@@ -30,6 +30,7 @@ from pandapower.diagnostic.diagnostic_functions import (
     ParallelSwitches,
     SchemaValidation,
     SubNetProblemTest,
+    TapPosWithoutTapChangerType,
     WrongLineCapacitance,
     WrongLineReactance,
     WrongLineResistance,
@@ -78,6 +79,7 @@ diag_functions: list[Callable] = [
     NominalVoltagesMismatch,
     InvalidValues,
     NegativeI0Percent,
+    TapPosWithoutTapChangerType,
     Overload,
     MultipleVoltageControllingElementsPerBus,
     WrongSwitchConfiguration,
@@ -621,6 +623,75 @@ def test_negative_i0_percent(test_net, diag_params, diag_errors, caplog):
     assert diag_results[check_function] == {"trafo": [0], "trafo3w": [0]}
     assert "invalid_values" not in diag_results
     assert any(rec.levelname == "WARNING" and "negative i0_percent" in rec.getMessage() for rec in caplog.records)
+
+
+def test_tap_pos_without_tap_changer_type(test_net, diag_params, diag_errors, caplog):
+    net = copy.deepcopy(test_net)
+    check_function = "tap_pos_without_tap_changer_type"
+    diag_function = TapPosWithoutTapChangerType()
+    assert diag_function.diagnostic(net, **diag_params) is None
+
+    for element in ["trafo", "trafo3w"]:
+        net[element]["tap_changer_type"] = net[element]["tap_changer_type"].astype(object)
+        net[element].loc[0, "tap_changer_type"] = None
+        net[element].loc[0, "tap_neutral"] = 0
+        net[element].loc[0, "tap_pos"] = 2
+    check_result = diag_function.diagnostic(net, **diag_params)
+    assert check_result == {"trafo": [0], "trafo3w": [0]}
+    check_report_function(diag_function, diag_errors.get(check_function, None), check_result)
+
+    # a tap position at the neutral position is not reported, as it has no effect with a tap changer either
+    net.trafo3w.loc[0, "tap_pos"] = 0
+    assert diag_function.diagnostic(net, **diag_params) == {"trafo": [0]}
+
+    # transformers with a characteristic table are not reported, as the table defines the tap dependency
+    net.trafo["tap_dependency_table"] = False
+    net.trafo.loc[0, "tap_dependency_table"] = True
+    assert diag_function.diagnostic(net, **diag_params) is None
+    net.trafo.loc[0, "tap_dependency_table"] = False
+
+    # a missing (NA) flag in a nullable tap_dependency_table column counts as False instead of failing the check
+    net.trafo["tap_dependency_table"] = pd.Series([pd.NA] * len(net.trafo), index=net.trafo.index, dtype="boolean")
+    assert diag_function.diagnostic(net, **diag_params) == {"trafo": [0]}
+    net.trafo["tap_dependency_table"] = False
+
+    # the default diagnostic prints a warning for the transformers whose tap position is ignored
+    diag = Diagnostic()
+    with caplog.at_level("WARNING"):
+        diag_results = diag.diagnose_network(net, report_style="compact", warnings_only=True)
+    assert diag_results[check_function] == {"trafo": [0]}
+    assert any(
+        rec.levelname == "WARNING" and "matching tap changer type is not set" in rec.getMessage()
+        for rec in caplog.records
+    )
+
+
+def test_tap_pos_without_tap_changer_type_missing_column():
+    # tables without a tap_changer_type column, as created without any tap changer, are checked as well
+    net = pandapowerNet(name="test_tap_pos_without_tap_changer_type_missing_column")
+    hv, lv = create_buses(net, 2, vn_kv=[110.0, 20.0])
+    create_ext_grid(net, hv)
+    create_transformer_from_parameters(
+        net,
+        hv,
+        lv,
+        sn_mva=40.0,
+        vn_hv_kv=110.0,
+        vn_lv_kv=20.0,
+        vkr_percent=0.3,
+        vk_percent=12.0,
+        pfe_kw=0.0,
+        i0_percent=0.0,
+        tap_side="hv",
+        tap_neutral=0,
+        tap_min=-9,
+        tap_max=9,
+        tap_step_percent=1.5,
+        tap_pos=6,
+    )
+    assert TapPosWithoutTapChangerType().diagnostic(net) == {"trafo": [0]}
+    net.trafo["tap_changer_type"] = "Ratio"
+    assert TapPosWithoutTapChangerType().diagnostic(net) is None
 
 
 def test_multiple_voltage_controlling_elements_per_bus(test_net, diag_params, diag_errors):

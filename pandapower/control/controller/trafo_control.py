@@ -54,6 +54,7 @@ class TrafoController(Controller):
         # self._set_valid_controlled_index_and_bus(net)
         self._set_tap_parameters(net)
         self._set_tap_side_coeff(net)
+        self._warn_if_no_tap_changer(net)
         self.tol = tol
         self.set_recycle(net)
         self.trafobus = None
@@ -191,6 +192,34 @@ class TrafoController(Controller):
             logger.error(
                 "Trafo-Controller has been initialized with NaN values, check "
                 "net.trafo.tap_pos etc. if they are set correctly!"
+            )
+
+    def _warn_if_no_tap_changer(self, net):
+        """
+        Logs a warning if a controlled transformer has no tap changer model (tap_changer_type is not set and no
+        tap_dependency_table is used). The tap position of such a transformer has no effect on the power flow, so
+        the controller would move tap_pos without changing any voltage.
+        """
+        table = net[self.element]
+        index = np.atleast_1d(self.element_index)
+        index = index[np.isin(index, table.index)]
+        if not len(index):
+            return
+        if "tap_changer_type" in table.columns:
+            tap_changer_type = table.loc[index, "tap_changer_type"]
+            no_tap_changer = (tap_changer_type.isna() | tap_changer_type.eq("")).to_numpy(dtype=bool)
+        else:
+            no_tap_changer = np.ones(len(index), dtype=bool)
+        if "tap_dependency_table" in table.columns:
+            no_tap_changer = no_tap_changer & ~table.loc[index, "tap_dependency_table"].eq(True).to_numpy(
+                dtype=bool, na_value=False
+            )
+        if no_tap_changer.any():
+            logger.warning(
+                f"Trafo-Controller controls {self.element} {index[no_tap_changer].tolist()} without "
+                "tap_changer_type. The tap position of a transformer without tap changer model has no effect on "
+                "the power flow, so the controller cannot change any voltage. Set tap_changer_type, e.g. to "
+                "'Ratio' for an in-phase ratio changer."
             )
 
     def set_recycle(self, net):
