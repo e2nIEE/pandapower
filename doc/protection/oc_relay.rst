@@ -15,7 +15,7 @@ To obtain the appropriate operating time for all relays, a time delay mechanism 
 OC Relays can be created using the OCRelay class
 
 
-..autoclass:: pandapower.protection.protection_devices.oc_relay.OCRelay
+.. autoclass:: pandapower.protection.protection_devices.ocrelay.OCRelay
     :members:
     :class-doc-from: class
 
