@@ -951,6 +951,7 @@ def test_fullgrid_trafo(fullgrid_v2):
     assert element_2["OperationalLimitType.acceptableDuration_hv"].item() == pytest.approx(10.0, abs=0.000001)
     assert element_2["OperationalLimitType.acceptableDuration_lv"].item() == pytest.approx(10.0, abs=0.000001)
 
+
 def test_fullgrid_trafo_symmetrical_pst(fullgrid_v2):
     element = fullgrid_v2.trafo[fullgrid_v2.trafo["origin_id"] == "_cb665311-eab4-ed45-b0f8-9867fc13de9d"]
     assert len(element.index) == 1
@@ -965,6 +966,7 @@ def test_fullgrid_trafo_symmetrical_pst(fullgrid_v2):
     assert element["tap_step_percent"].item() == pytest.approx(1.25, abs=0.000001)
     assert element["tap_step_degree"].item() == pytest.approx(90.0, abs=0.000001)
 
+
 def test_fullgrid_trafo_asymmetrical_pst(fullgrid_v2):
     element = fullgrid_v2.trafo[fullgrid_v2.trafo["origin_id"] == "_a708c3bc-465d-4fe7-b6ef-6fa6408a62b0"]
     assert len(element.index) == 1
@@ -978,6 +980,7 @@ def test_fullgrid_trafo_asymmetrical_pst(fullgrid_v2):
     assert element["tap_pos"].item() == pytest.approx(10.0, abs=0.000001)
     assert element["tap_step_percent"].item() == pytest.approx(1.25, abs=0.000001)
     assert element["tap_step_degree"].item() == pytest.approx(90.0, abs=0.000001)
+
 
 def test_fullgrid_trafo_spline(fullgrid_v2_spline):
     assert "trafo_characteristic_spline" in fullgrid_v2_spline
