@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] OPF with both ``pwl_cost`` and ``poly_cost`` entries: the linear ``poly_cost`` entries are converted to piecewise linear costs, which dropped their constant terms (``cp0_eur``, ``cq0_eur``) and their reactive power costs (``cq1_eur_per_mvar``). Reactive power was dispatched as if it cost nothing, and ``res_cost`` did not contain these costs. The costs are now kept, so adding a ``pwl_cost`` no longer changes the costs of the ``poly_cost`` entries.
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
