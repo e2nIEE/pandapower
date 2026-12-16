@@ -173,7 +173,7 @@ def test_fullgrid_trafo3w_spline(fullgrid_v3_spline):
 
 def test_fullgrid_trafo(fullgrid_v3):
     assert len(fullgrid_v3.trafo.index) == 10
-    element_0 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_592f3d0c-bd64-4bb5-b779-d873d8895d6d"] # idx=5
+    element_0 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_592f3d0c-bd64-4bb5-b779-d873d8895d6d"]  # idx=5
     assert element_0["name"].item() == "HVDC1_TR2_HVDC2"
     assert None is element_0["std_type"].item()
     assert fullgrid_v3.bus.iloc[element_0["hv_bus"].item()]["origin_id"] == "_baeaf7ca-dde1-418e-9b16-46d6d5f52b25"
@@ -233,7 +233,7 @@ def test_fullgrid_trafo(fullgrid_v3):
     assert math.isnan(element_0["OperationalLimitType.acceptableDuration_hv"].item())
     assert math.isnan(element_0["OperationalLimitType.acceptableDuration_lv"].item())
 
-    element_1 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_ba8cca63-a7fb-4067-93f1-f475d960c559"] # idx=8
+    element_1 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_ba8cca63-a7fb-4067-93f1-f475d960c559"]  # idx=8
     assert element_1["name"].item() == "BE-TR2_6"
     assert None is element_1["std_type"].item()
     assert fullgrid_v3.bus.iloc[element_1["hv_bus"].item()]["origin_id"] == "_f2afe0fa-05f2-4341-9ec7-c7b903686551"
@@ -280,7 +280,7 @@ def test_fullgrid_trafo(fullgrid_v3):
     assert math.isnan(element_1["OperationalLimitType.acceptableDuration_hv"].item())
     assert math.isnan(element_1["OperationalLimitType.acceptableDuration_lv"].item())
 
-    element_2 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_5614f030-c1c8-435c-8d5b-580721dce0a0"] # idx=4
+    element_2 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_5614f030-c1c8-435c-8d5b-580721dce0a0"]  # idx=4
     assert element_2["tap_step_degree"].item() == pytest.approx(1.990, abs=0.000001)
     assert element_2["tapchanger_class"].item() == "PhaseTapChangerLinear"
     assert element_2["tap_changer_type"].item() == "Ideal"
@@ -294,7 +294,7 @@ def test_fullgrid_trafo(fullgrid_v3):
     assert math.isnan(element_2["OperationalLimitType.acceptableDuration_lv"].item())
 
     # only transformer with a low voltage side tap changer and a 10.5 kV winding
-    element_3 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_02b779e0-0262-47ca-aeee-434bc91f79d9"] # idx=0
+    element_3 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_02b779e0-0262-47ca-aeee-434bc91f79d9"]  # idx=0
     assert element_3["name"].item() == "BE-TR2_3"
     assert None is element_3["std_type"].item()
     assert fullgrid_v3.bus.iloc[element_3["hv_bus"].item()]["origin_id"] == "_d1f919a1-11e3-4e2d-b07f-4238275a71f3"
@@ -337,7 +337,7 @@ def test_fullgrid_trafo(fullgrid_v3):
     assert element_3["CurrentLimit.value_lv"].item() == pytest.approx(12371.76, abs=0.000001)
 
     # 220 kV winding and the largest vk_percent of the net
-    element_4 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_e40166e1-f954-4c0c-b343-bd8049d0f799"] #idx=9
+    element_4 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_e40166e1-f954-4c0c-b343-bd8049d0f799"]  # idx=9
     assert element_4["name"].item() == "BE-TR2_2"
     assert fullgrid_v3.bus.iloc[element_4["hv_bus"].item()]["origin_id"] == "_133a4f91-0480-444a-b15a-a5e1a1180e8d"
     assert fullgrid_v3.bus.iloc[element_4["lv_bus"].item()]["origin_id"] == "_b99f6c0d-ad5c-4676-859f-b8ce00d084d6"
@@ -365,7 +365,7 @@ def test_fullgrid_trafo(fullgrid_v3):
     assert element_4["CurrentLimit.value_lv"].item() == pytest.approx(3070.44, abs=0.000001)
 
     # largest vk0_percent and characteristic table id 0
-    element_5 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_3d2f09f5-f2d2-4810-92ed-1b26e066a1d6"] # idx=2
+    element_5 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_3d2f09f5-f2d2-4810-92ed-1b26e066a1d6"]  # idx=2
     assert element_5["name"].item() == "BE HVDC TR2"
     assert fullgrid_v3.bus.iloc[element_5["hv_bus"].item()]["origin_id"] == "_8d77cc45-66ee-4786-bae7-80d17c20cb95"
     assert fullgrid_v3.bus.iloc[element_5["lv_bus"].item()]["origin_id"] == "_a906ab69-b9c1-41b3-9a12-f4b3a85f72e8"
