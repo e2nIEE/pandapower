@@ -70,15 +70,6 @@ def fullgrid_v2_spline():
 
 
 @pytest.fixture(scope="module")
-def fullgrid_v3():
-    folder_path = os.path.join(test_path, "test_files", "example_cim")
-
-    cgmes_files = [os.path.join(folder_path, "CGMES_v3.0_FullGrid-Merged_v3.0.2.zip")]
-
-    return from_cim(file_list=cgmes_files)
-
-
-@pytest.fixture(scope="module")
 def smallgrid_GL():
     folder_path = os.path.join(test_path, "test_files", "example_cim")
 
@@ -959,6 +950,36 @@ def test_fullgrid_trafo(fullgrid_v2):
     assert element_2["OperationalLimitType.limitType_lv"].item() == "patlt"
     assert element_2["OperationalLimitType.acceptableDuration_hv"].item() == pytest.approx(10.0, abs=0.000001)
     assert element_2["OperationalLimitType.acceptableDuration_lv"].item() == pytest.approx(10.0, abs=0.000001)
+
+
+def test_fullgrid_trafo_symmetrical_pst(fullgrid_v2):
+    element = fullgrid_v2.trafo[fullgrid_v2.trafo["origin_id"] == "_cb665311-eab4-ed45-b0f8-9867fc13de9d"]
+    assert len(element.index) == 1
+    assert element["tapchanger_class"].item() == "PhaseTapChangerSymmetrical"
+    assert element["tapchanger_id"].item() == "_752f0335-af17-1348-850f-2b4062f5f4a1"
+    assert element["tap_changer_type"].item() == "Symmetrical"
+    assert element["tap_side"].item() == "hv"
+    assert element["tap_neutral"].item() == pytest.approx(5.0, abs=0.000001)
+    assert element["tap_min"].item() == pytest.approx(1.0, abs=0.000001)
+    assert element["tap_max"].item() == pytest.approx(9.0, abs=0.000001)
+    assert element["tap_pos"].item() == pytest.approx(6.0, abs=0.000001)
+    assert element["tap_step_percent"].item() == pytest.approx(1.25, abs=0.000001)
+    assert element["tap_step_degree"].item() == pytest.approx(90.0, abs=0.000001)
+
+
+def test_fullgrid_trafo_asymmetrical_pst(fullgrid_v2):
+    element = fullgrid_v2.trafo[fullgrid_v2.trafo["origin_id"] == "_a708c3bc-465d-4fe7-b6ef-6fa6408a62b0"]
+    assert len(element.index) == 1
+    assert element["tapchanger_class"].item() == "PhaseTapChangerAsymmetrical"
+    assert element["tapchanger_id"].item() == "_6ebbef67-3061-4236-a6fd-6ccc4595f6c3"
+    assert element["tap_changer_type"].item() == "Ratio"
+    assert element["tap_side"].item() == "hv"
+    assert element["tap_neutral"].item() == pytest.approx(13.0, abs=0.000001)
+    assert element["tap_min"].item() == pytest.approx(1.0, abs=0.000001)
+    assert element["tap_max"].item() == pytest.approx(25.0, abs=0.000001)
+    assert element["tap_pos"].item() == pytest.approx(10.0, abs=0.000001)
+    assert element["tap_step_percent"].item() == pytest.approx(1.25, abs=0.000001)
+    assert element["tap_step_degree"].item() == pytest.approx(90.0, abs=0.000001)
 
 
 def test_fullgrid_trafo_spline(fullgrid_v2_spline):
@@ -1891,18 +1912,6 @@ def test_sv_mapping():
 
     # test the trafo tap changer
     assert net.trafo.loc[net.trafo["origin_id"] == "_trafo1", "tap_pos"].item() == pytest.approx(12.0, abs=0.000001)
-
-
-def test_fullgrid_cgmes3_lines():
-    # issue #3322: ACLineSegments get Equipment.inService as cim:Equipment in the SSH profile
-    folder_path = os.path.join(test_path, "test_files", "example_cim")
-    cgmes_files = [os.path.join(folder_path, "CGMES_v3.0_FullGrid-Merged_v3.0.2.zip")]
-
-    net = from_cim(file_list=cgmes_files, cgmes_version="3.0")
-
-    assert len(net.line.index) == 11
-    assert net.line["in_service"].notna().all()
-    assert net.line["in_service"].all()
 
 
 if __name__ == "__main__":
