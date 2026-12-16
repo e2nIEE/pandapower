@@ -173,7 +173,7 @@ def test_fullgrid_trafo3w_spline(fullgrid_v3_spline):
 
 def test_fullgrid_trafo(fullgrid_v3):
     assert len(fullgrid_v3.trafo.index) == 10
-    element_0 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_592f3d0c-bd64-4bb5-b779-d873d8895d6d"]
+    element_0 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_592f3d0c-bd64-4bb5-b779-d873d8895d6d"] # idx=5
     assert element_0["name"].item() == "HVDC1_TR2_HVDC2"
     assert None is element_0["std_type"].item()
     assert fullgrid_v3.bus.iloc[element_0["hv_bus"].item()]["origin_id"] == "_baeaf7ca-dde1-418e-9b16-46d6d5f52b25"
@@ -233,7 +233,7 @@ def test_fullgrid_trafo(fullgrid_v3):
     assert math.isnan(element_0["OperationalLimitType.acceptableDuration_hv"].item())
     assert math.isnan(element_0["OperationalLimitType.acceptableDuration_lv"].item())
 
-    element_1 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_ba8cca63-a7fb-4067-93f1-f475d960c559"]
+    element_1 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_ba8cca63-a7fb-4067-93f1-f475d960c559"] # idx=8
     assert element_1["name"].item() == "BE-TR2_6"
     assert None is element_1["std_type"].item()
     assert fullgrid_v3.bus.iloc[element_1["hv_bus"].item()]["origin_id"] == "_f2afe0fa-05f2-4341-9ec7-c7b903686551"
@@ -280,7 +280,7 @@ def test_fullgrid_trafo(fullgrid_v3):
     assert math.isnan(element_1["OperationalLimitType.acceptableDuration_hv"].item())
     assert math.isnan(element_1["OperationalLimitType.acceptableDuration_lv"].item())
 
-    element_2 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_5614f030-c1c8-435c-8d5b-580721dce0a0"]
+    element_2 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_5614f030-c1c8-435c-8d5b-580721dce0a0"] # idx=4
     assert element_2["tap_step_degree"].item() == pytest.approx(1.990, abs=0.000001)
     assert element_2["tapchanger_class"].item() == "PhaseTapChangerLinear"
     assert element_2["tap_changer_type"].item() == "Ideal"
@@ -294,7 +294,7 @@ def test_fullgrid_trafo(fullgrid_v3):
     assert math.isnan(element_2["OperationalLimitType.acceptableDuration_lv"].item())
 
     # only transformer with a low voltage side tap changer and a 10.5 kV winding
-    element_3 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_02b779e0-0262-47ca-aeee-434bc91f79d9"]
+    element_3 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_02b779e0-0262-47ca-aeee-434bc91f79d9"] # idx=0
     assert element_3["name"].item() == "BE-TR2_3"
     assert None is element_3["std_type"].item()
     assert fullgrid_v3.bus.iloc[element_3["hv_bus"].item()]["origin_id"] == "_d1f919a1-11e3-4e2d-b07f-4238275a71f3"
@@ -337,7 +337,7 @@ def test_fullgrid_trafo(fullgrid_v3):
     assert element_3["CurrentLimit.value_lv"].item() == pytest.approx(12371.76, abs=0.000001)
 
     # 220 kV winding and the largest vk_percent of the net
-    element_4 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_e40166e1-f954-4c0c-b343-bd8049d0f799"]
+    element_4 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_e40166e1-f954-4c0c-b343-bd8049d0f799"] #idx=9
     assert element_4["name"].item() == "BE-TR2_2"
     assert fullgrid_v3.bus.iloc[element_4["hv_bus"].item()]["origin_id"] == "_133a4f91-0480-444a-b15a-a5e1a1180e8d"
     assert fullgrid_v3.bus.iloc[element_4["lv_bus"].item()]["origin_id"] == "_b99f6c0d-ad5c-4676-859f-b8ce00d084d6"
@@ -365,7 +365,7 @@ def test_fullgrid_trafo(fullgrid_v3):
     assert element_4["CurrentLimit.value_lv"].item() == pytest.approx(3070.44, abs=0.000001)
 
     # largest vk0_percent and characteristic table id 0
-    element_5 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_3d2f09f5-f2d2-4810-92ed-1b26e066a1d6"]
+    element_5 = fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_3d2f09f5-f2d2-4810-92ed-1b26e066a1d6"] # idx=2
     assert element_5["name"].item() == "BE HVDC TR2"
     assert fullgrid_v3.bus.iloc[element_5["hv_bus"].item()]["origin_id"] == "_8d77cc45-66ee-4786-bae7-80d17c20cb95"
     assert fullgrid_v3.bus.iloc[element_5["lv_bus"].item()]["origin_id"] == "_a906ab69-b9c1-41b3-9a12-f4b3a85f72e8"
@@ -465,6 +465,48 @@ def test_fullgrid_switch(fullgrid_v3):
     assert element_0["terminal_element"].item() == "_e84ba2ff-8bac-4d71-9765-61c7633df57a"
     assert element_0["description"].item() == "BE_DSC_5"
 
+    element_1 = fullgrid_v3.switch[fullgrid_v3.switch["origin_id"] == "_0544c491-290e-4887-a677-c6cf51c7c62e"]
+    assert fullgrid_v3.bus.iloc[element_1["bus"].item()]["origin_id"] == "_5ece2949-f82e-419c-83a4-cddcf0be3216"
+    assert fullgrid_v3.bus.iloc[element_1["element"].item()]["origin_id"] == "_0fb2b82a-b699-45eb-8a93-46d4e0b9d7c8"
+    assert element_1["et"].item() == "b"
+    assert element_1["type"].item() == "LBS"
+    assert element_1["closed"].item()
+    assert element_1["name"].item() == "BE_LB_1"
+    assert element_1["z_ohm"].item() == pytest.approx(0.0, abs=0.000001)
+    assert element_1["in_ka"].item() == pytest.approx(0.09999, abs=0.000001)
+    assert "LoadBreakSwitch" == element_1["origin_class"].item()
+    assert element_1["terminal_bus"].item() == "_27531589-b71f-4972-90e7-86167a4b9602"
+    assert element_1["terminal_element"].item() == "_99c5d0ee-e030-4023-aa67-c27c4b5ff3fc"
+    assert element_1["description"].item() == "BE_LB_1"
+
+    element_2 = fullgrid_v3.switch[fullgrid_v3.switch["origin_id"] == "_0b0fc078-f889-46d2-bb63-35ee6c65bc0f"]
+    assert fullgrid_v3.bus.iloc[element_2["bus"].item()]["origin_id"] == "_d2489a52-7225-49de-9fe0-22f1af25476d"
+    assert fullgrid_v3.bus.iloc[element_2["element"].item()]["origin_id"] == "_ae7c4142-8e9a-46c5-a68d-ae5d969e5c1a"
+    assert element_2["et"].item() == "b"
+    assert element_2["type"].item() == "CB"
+    assert element_2["closed"].item()
+    assert element_2["name"].item() == "CIRCB-1230991736"
+    assert element_2["z_ohm"].item() == pytest.approx(0.0, abs=0.000001)
+    assert element_2["in_ka"].item() == pytest.approx(0.99999, abs=0.000001)
+    assert "Breaker" == element_2["origin_class"].item()
+    assert element_2["terminal_bus"].item() == "_1a06e5c6-fc61-4cdf-b023-fa8d9016eabf"
+    assert element_2["terminal_element"].item() == "_f9b2f0f5-7766-415b-a37d-2d8487106d22"
+    assert element_2["description"].item() == "CIRCB-1230991736"
+
+    element_3 = fullgrid_v3.switch[fullgrid_v3.switch["origin_id"] == "_7fbf6b98-27b4-4330-8d2d-00ff2575286e"]
+    assert fullgrid_v3.bus.iloc[element_3["bus"].item()]["origin_id"] == "_5ece2949-f82e-419c-83a4-cddcf0be3216"
+    assert fullgrid_v3.bus.iloc[element_3["element"].item()]["origin_id"] == "_5ae0dbff-af2b-4772-a820-ab3a1900bc6f"
+    assert element_3["et"].item() == "b"
+    assert element_3["type"].item() == "LS"
+    assert element_3["closed"].item()
+    assert element_3["name"].item() == "BE_SW_1"
+    assert element_3["z_ohm"].item() == pytest.approx(0.0, abs=0.000001)
+    assert element_3["in_ka"].item() == pytest.approx(0.99999, abs=0.000001)
+    assert "Switch" == element_3["origin_class"].item()
+    assert element_3["terminal_bus"].item() == "_c9d619f4-d71d-4c2a-9eb1-497fa5f98132"
+    assert element_3["terminal_element"].item() == "_37a16d83-6e29-4d0d-b8e9-bb90b89c49da"
+    assert element_3["description"].item() == "BE_SW_1"
+
 
 def test_fullgrid_shunt(fullgrid_v3):
     assert len(fullgrid_v3.shunt.index) == 6
@@ -507,6 +549,7 @@ def test_fullgrid_shunt(fullgrid_v3):
     assert fullgrid_v3.bus.iloc[element_2["bus"].item()]["origin_id"] == "_849d1e5e-e6be-44db-8c04-98bccae89af2"
     assert element_2["p_mw"].item() == pytest.approx(0.0, abs=0.000001)
     assert element_2["q_mvar"].item() == pytest.approx(9.99, abs=0.000001)
+    # TODO: converter gap for 3.0. SVC vn_kv and sVCControlMode are NaN. Check if correct
     assert math.isnan(element_2["vn_kv"].item())
     assert element_2["step"].item() == 1
     assert element_2["max_step"].item() == 1
@@ -538,7 +581,6 @@ def test_fullgrid_motor(fullgrid_v3):
     element_0 = fullgrid_v3.motor[fullgrid_v3.motor["origin_id"] == "_12e5b86c-e552-4607-bb42-402a0eb4fffd"]
     assert element_0["name"].item() == "ASM_1"
     assert fullgrid_v3.bus.iloc[element_0["bus"].item()]["origin_id"] == "_849d1e5e-e6be-44db-8c04-98bccae89af2"
-    # the machine data is fully populated in CGMES 3.0 (partly NaN in 2.4.15)
     assert element_0["pn_mech_mw"].item() == pytest.approx(0.99, abs=0.000001)
     assert element_0["loading_percent"].item() == pytest.approx(-5555.555555555556, abs=0.000001)
     assert element_0["cos_phi"].item() == pytest.approx(0.9, abs=0.000001)
@@ -555,7 +597,7 @@ def test_fullgrid_motor(fullgrid_v3):
     assert element_0["description"].item() == "ASM_1"
 
 
-def test_fullgrid_load(fullgrid_v3):  # TODO: test each load type
+def test_fullgrid_load(fullgrid_v3):  # TODO: test each load type6
     assert len(fullgrid_v3.load.index) == 6
     element_0 = fullgrid_v3.load[fullgrid_v3.load["origin_id"] == "_1ffdd306-f4cb-4779-bd95-562a23d140d5"]
     assert element_0["name"].item() == "BE_CL_1"
@@ -573,7 +615,7 @@ def test_fullgrid_load(fullgrid_v3):  # TODO: test each load type
     assert element_0["const_z_q_percent"].item() == pytest.approx(0.0, abs=0.000001)
     assert element_0["const_i_q_percent"].item() == pytest.approx(0.0, abs=0.000001)
 
-    # EnergyConsumer with the largest p/q values
+    # EnergyConsumer with the largest pq values
     element_1 = fullgrid_v3.load[fullgrid_v3.load["origin_id"] == "_af1d683b-e581-4b1a-8e80-2b854283f636"]
     assert element_1["name"].item() == "BE-Load_1"
     assert fullgrid_v3.bus.iloc[element_1["bus"].item()]["origin_id"] == "_994f164c-430a-4188-86c1-0a05cec9a038"
@@ -859,7 +901,6 @@ def test_fullgrid_ext_grid(fullgrid_v3):
 
 
 def test_fullgrid_sgen(fullgrid_v3):
-    # the EnergySource becomes an sgen instead of an ext_grid
     assert len(fullgrid_v3.sgen.index) == 1
     element_0 = fullgrid_v3.sgen[fullgrid_v3.sgen["origin_id"] == "_fb139144-102f-486d-9d47-c78f7ad784fa"]
     assert element_0["name"].item() == "ES_1"
@@ -868,14 +909,26 @@ def test_fullgrid_sgen(fullgrid_v3):
     assert element_0["q_mvar"].item() == pytest.approx(0.99, abs=0.000001)
     assert math.isnan(element_0["sn_mva"].item())
     assert element_0["scaling"].item() == pytest.approx(1.0, abs=0.000001)
+    assert math.isnan(element_0["max_p_mw"].item())
+    assert math.isnan(element_0["min_q_mvar"].item())
+    assert math.isnan(element_0["k"].item())
+    assert math.isnan(element_0["rx"].item())
     assert element_0["in_service"].item()
+    assert pd.isna(element_0["type"].item())
     assert element_0["current_source"].item()
     assert element_0["generator_type"].item() == "current_source"
-    assert pd.isna(element_0["type"].item())
-    assert pd.isna(element_0["vn_kv"].item())
+    assert math.isnan(element_0["lrc_pu"].item())
+    assert element_0["origin_id"].item() == "_fb139144-102f-486d-9d47-c78f7ad784fa"
     assert element_0["origin_class"].item() == "EnergySource"
     assert element_0["terminal"].item() == "_d259a2ef-04ff-4790-ac13-b4c48f8e92c2"
     assert element_0["description"].item() == "ES_1"
+    assert pd.isna(element_0["RegulatingControl.mode"].item())
+    assert math.isnan(element_0["RegulatingControl.targetValue"].item())
+    assert math.isnan(element_0["referencePriority"].item())
+    assert pd.isna(element_0["vn_kv"].item())
+    assert math.isnan(element_0["rdss_ohm"].item())
+    assert math.isnan(element_0["xdss_pu"].item())
+    assert pd.isna(element_0["RegulatingControl.enabled"].item())
 
 
 def test_fullgrid_dcline(fullgrid_v3):
@@ -1089,6 +1142,7 @@ def test_fullgrid_bus(fullgrid_v3):
 
     element_1 = fullgrid_v3.bus[fullgrid_v3.bus["origin_id"] == "_97226393-e1b3-46e0-a7c3-9e97f3b6cc5b"]
     assert element_1["origin_profile"].item() == "eq_bd"
+    # TODO: converter gap for 3.0. boundary (eq_bd) bus vn_kv is NaN. Check if correct
     assert math.isnan(element_1["vn_kv"].item())
     assert math.isnan(element_1["zone"].item())
     assert math.isnan(element_1["Substation_id"].item())
