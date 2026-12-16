@@ -973,115 +973,118 @@ def test_fullgrid_controller(fullgrid_v3):
     assert len(fullgrid_v3.controller.index) == 4
     # CGMES 3.0 creates DiscreteTapControl objects (matched by element_index);
     # the TrafoController-specific fields of the 2.4.15 test do not exist here.
-    for _, obj in fullgrid_v3.controller.iterrows():
-        if (
-            obj.object.matching_params.get("element_index")
-            == fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_43f1888c-c495-4efc-acee-2123ba99fbb8"].index[0]
-        ):
-            assert obj["in_service"]
-            assert obj["order"] == pytest.approx(0.0, abs=0.000001)
-            assert obj["level"] == 0
-            assert obj["initial_run"]
-            assert not obj["recycle"].get("bus_pq")
-            assert not obj["recycle"].get("gen")
-            assert obj["recycle"].get("trafo")
-            assert obj.object.element == "trafo"
-            assert obj.object.element_index == 3
-            assert obj.object.side == "lv"
-            assert obj.object.tap_max == pytest.approx(9.0, abs=0.000001)
-            assert obj.object.tap_min == pytest.approx(1.0, abs=0.000001)
-            assert obj.object.tap_neutral == pytest.approx(5.0, abs=0.000001)
-            assert obj.object.tap_pos == pytest.approx(6.0, abs=0.000001)
-            assert obj.object.tap_side_coeff == 1
-            assert obj.object.tap_sign == 1
-            assert obj.object.tap_step_degree == pytest.approx(90.0, abs=0.000001)
-            assert obj.object.tap_step_percent == pytest.approx(1.25, abs=0.000001)
-            assert obj.object.tol == pytest.approx(0.3181818181818182, abs=0.000001)
-            assert obj.object.vm_delta_pu == pytest.approx(0.32443181818181815, abs=0.000001)
-            assert math.isnan(obj.object.vm_lower_pu)
-            assert math.isnan(obj.object.vm_upper_pu)
-            assert None is obj.object.vm_set_pu
-        if (
-            obj.object.matching_params.get("element_index")
-            == fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_5614f030-c1c8-435c-8d5b-580721dce0a0"].index[0]
-        ):
-            assert obj["in_service"]
-            assert obj["order"] == pytest.approx(0.0, abs=0.000001)
-            assert obj["level"] == 0
-            assert obj["initial_run"]
-            assert not obj["recycle"].get("bus_pq")
-            assert not obj["recycle"].get("gen")
-            assert obj["recycle"].get("trafo")
-            assert obj.object.element == "trafo"
-            assert obj.object.element_index == 4
-            assert obj.object.side == "lv"
-            assert obj.object.tap_max == pytest.approx(9.0, abs=0.000001)
-            assert obj.object.tap_min == pytest.approx(1.0, abs=0.000001)
-            assert obj.object.tap_neutral == pytest.approx(5.0, abs=0.000001)
-            assert obj.object.tap_pos == pytest.approx(6.0, abs=0.000001)
-            assert obj.object.tap_side_coeff == 1
-            assert obj.object.tap_sign == 1
-            assert obj.object.tap_step_degree == pytest.approx(1.99, abs=0.000001)
-            assert math.isnan(obj.object.tap_step_percent)
-            assert obj.object.tol == pytest.approx(0.3181818181818182, abs=0.000001)
-            assert math.isnan(obj.object.vm_delta_pu)
-            assert math.isnan(obj.object.vm_lower_pu)
-            assert math.isnan(obj.object.vm_upper_pu)
-            assert None is obj.object.vm_set_pu
-        if (
-            obj.object.matching_params.get("element_index")
-            == fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_79419546-a3bd-4964-a49a-6d39b1c9cdc5"].index[0]
-        ):
-            assert obj["in_service"]
-            assert obj["order"] == pytest.approx(0.0, abs=0.000001)
-            assert obj["level"] == 0
-            assert obj["initial_run"]
-            assert not obj["recycle"].get("bus_pq")
-            assert not obj["recycle"].get("gen")
-            assert obj["recycle"].get("trafo")
-            assert obj.object.element == "trafo"
-            assert obj.object.element_index == 6
-            assert obj.object.side == "lv"
-            assert obj.object.tap_max == pytest.approx(25.0, abs=0.000001)
-            assert obj.object.tap_min == pytest.approx(1.0, abs=0.000001)
-            assert obj.object.tap_neutral == pytest.approx(13.0, abs=0.000001)
-            assert obj.object.tap_pos == pytest.approx(14.0, abs=0.000001)
-            assert obj.object.tap_side_coeff == 1
-            assert obj.object.tap_sign == 1
-            assert obj.object.tap_step_degree == pytest.approx(90.0, abs=0.000001)
-            assert obj.object.tap_step_percent == pytest.approx(1.25, abs=0.000001)
-            assert obj.object.tol == pytest.approx(0.3181818181818182, abs=0.000001)
-            assert obj.object.vm_delta_pu == pytest.approx(0.32443181818181815, abs=0.000001)
-            assert math.isnan(obj.object.vm_lower_pu)
-            assert math.isnan(obj.object.vm_upper_pu)
-            assert None is obj.object.vm_set_pu
-        if (
-            obj.object.matching_params.get("element_index")
-            == fullgrid_v3.trafo[fullgrid_v3.trafo["origin_id"] == "_e40166e1-f954-4c0c-b343-bd8049d0f799"].index[0]
-        ):
-            assert not obj["in_service"]
-            assert obj["order"] == pytest.approx(0.0, abs=0.000001)
-            assert obj["level"] == 0
-            assert obj["initial_run"]
-            assert not obj["recycle"].get("bus_pq")
-            assert not obj["recycle"].get("gen")
-            assert obj["recycle"].get("trafo")
-            assert obj.object.element == "trafo"
-            assert obj.object.element_index == 9
-            assert obj.object.side == "lv"
-            assert obj.object.tap_max == pytest.approx(25.0, abs=0.000001)
-            assert obj.object.tap_min == pytest.approx(1.0, abs=0.000001)
-            assert obj.object.tap_neutral == pytest.approx(13.0, abs=0.000001)
-            assert obj.object.tap_pos == pytest.approx(10.0, abs=0.000001)
-            assert obj.object.tap_side_coeff == 1
-            assert obj.object.tap_sign == 1
-            assert math.isnan(obj.object.tap_step_degree)
-            assert obj.object.tap_step_percent == pytest.approx(1.25, abs=0.000001)
-            assert obj.object.tol == pytest.approx(0.004545454545454545, abs=0.000001)
-            assert obj.object.vm_delta_pu == pytest.approx(0.010795454545454546, abs=0.000001)
-            assert math.isnan(obj.object.vm_lower_pu)
-            assert math.isnan(obj.object.vm_upper_pu)
-            assert None is obj.object.vm_set_pu
+
+    def controller_for_trafo(origin_id):
+        trafo_idx = fullgrid_v3.trafo.index[fullgrid_v3.trafo["origin_id"] == origin_id]
+        assert len(trafo_idx) == 1
+        matches = fullgrid_v3.controller[
+            fullgrid_v3.controller["object"].apply(
+                lambda controller: controller.matching_params.get("element_index") == trafo_idx[0]
+            )
+        ]
+        # exactly one controller must be assigned to this transformer
+        assert len(matches.index) == 1
+        return matches.iloc[0]
+
+    obj = controller_for_trafo("_43f1888c-c495-4efc-acee-2123ba99fbb8")
+    assert obj["in_service"]
+    assert obj["order"] == pytest.approx(0.0, abs=0.000001)
+    assert obj["level"] == 0
+    assert obj["initial_run"]
+    assert not obj["recycle"].get("bus_pq")
+    assert not obj["recycle"].get("gen")
+    assert obj["recycle"].get("trafo")
+    assert obj.object.element == "trafo"
+    assert obj.object.element_index == 3
+    assert obj.object.side == "lv"
+    assert obj.object.tap_max == pytest.approx(9.0, abs=0.000001)
+    assert obj.object.tap_min == pytest.approx(1.0, abs=0.000001)
+    assert obj.object.tap_neutral == pytest.approx(5.0, abs=0.000001)
+    assert obj.object.tap_pos == pytest.approx(6.0, abs=0.000001)
+    assert obj.object.tap_side_coeff == 1
+    assert obj.object.tap_sign == 1
+    assert obj.object.tap_step_degree == pytest.approx(90.0, abs=0.000001)
+    assert obj.object.tap_step_percent == pytest.approx(1.25, abs=0.000001)
+    assert obj.object.tol == pytest.approx(0.3181818181818182, abs=0.000001)
+    assert obj.object.vm_delta_pu == pytest.approx(0.32443181818181815, abs=0.000001)
+    assert math.isnan(obj.object.vm_lower_pu)
+    assert math.isnan(obj.object.vm_upper_pu)
+    assert None is obj.object.vm_set_pu
+
+    obj = controller_for_trafo("_5614f030-c1c8-435c-8d5b-580721dce0a0")
+    assert obj["in_service"]
+    assert obj["order"] == pytest.approx(0.0, abs=0.000001)
+    assert obj["level"] == 0
+    assert obj["initial_run"]
+    assert not obj["recycle"].get("bus_pq")
+    assert not obj["recycle"].get("gen")
+    assert obj["recycle"].get("trafo")
+    assert obj.object.element == "trafo"
+    assert obj.object.element_index == 4
+    assert obj.object.side == "lv"
+    assert obj.object.tap_max == pytest.approx(9.0, abs=0.000001)
+    assert obj.object.tap_min == pytest.approx(1.0, abs=0.000001)
+    assert obj.object.tap_neutral == pytest.approx(5.0, abs=0.000001)
+    assert obj.object.tap_pos == pytest.approx(6.0, abs=0.000001)
+    assert obj.object.tap_side_coeff == 1
+    assert obj.object.tap_sign == 1
+    assert obj.object.tap_step_degree == pytest.approx(1.99, abs=0.000001)
+    assert math.isnan(obj.object.tap_step_percent)
+    assert obj.object.tol == pytest.approx(0.3181818181818182, abs=0.000001)
+    assert math.isnan(obj.object.vm_delta_pu)
+    assert math.isnan(obj.object.vm_lower_pu)
+    assert math.isnan(obj.object.vm_upper_pu)
+    assert None is obj.object.vm_set_pu
+
+    obj = controller_for_trafo("_79419546-a3bd-4964-a49a-6d39b1c9cdc5")
+    assert obj["in_service"]
+    assert obj["order"] == pytest.approx(0.0, abs=0.000001)
+    assert obj["level"] == 0
+    assert obj["initial_run"]
+    assert not obj["recycle"].get("bus_pq")
+    assert not obj["recycle"].get("gen")
+    assert obj["recycle"].get("trafo")
+    assert obj.object.element == "trafo"
+    assert obj.object.element_index == 6
+    assert obj.object.side == "lv"
+    assert obj.object.tap_max == pytest.approx(25.0, abs=0.000001)
+    assert obj.object.tap_min == pytest.approx(1.0, abs=0.000001)
+    assert obj.object.tap_neutral == pytest.approx(13.0, abs=0.000001)
+    assert obj.object.tap_pos == pytest.approx(14.0, abs=0.000001)
+    assert obj.object.tap_side_coeff == 1
+    assert obj.object.tap_sign == 1
+    assert obj.object.tap_step_degree == pytest.approx(90.0, abs=0.000001)
+    assert obj.object.tap_step_percent == pytest.approx(1.25, abs=0.000001)
+    assert obj.object.tol == pytest.approx(0.3181818181818182, abs=0.000001)
+    assert obj.object.vm_delta_pu == pytest.approx(0.32443181818181815, abs=0.000001)
+    assert math.isnan(obj.object.vm_lower_pu)
+    assert math.isnan(obj.object.vm_upper_pu)
+    assert None is obj.object.vm_set_pu
+
+    obj = controller_for_trafo("_e40166e1-f954-4c0c-b343-bd8049d0f799")
+    assert not obj["in_service"]
+    assert obj["order"] == pytest.approx(0.0, abs=0.000001)
+    assert obj["level"] == 0
+    assert obj["initial_run"]
+    assert not obj["recycle"].get("bus_pq")
+    assert not obj["recycle"].get("gen")
+    assert obj["recycle"].get("trafo")
+    assert obj.object.element == "trafo"
+    assert obj.object.element_index == 9
+    assert obj.object.side == "lv"
+    assert obj.object.tap_max == pytest.approx(25.0, abs=0.000001)
+    assert obj.object.tap_min == pytest.approx(1.0, abs=0.000001)
+    assert obj.object.tap_neutral == pytest.approx(13.0, abs=0.000001)
+    assert obj.object.tap_pos == pytest.approx(10.0, abs=0.000001)
+    assert obj.object.tap_side_coeff == 1
+    assert obj.object.tap_sign == 1
+    assert math.isnan(obj.object.tap_step_degree)
+    assert obj.object.tap_step_percent == pytest.approx(1.25, abs=0.000001)
+    assert obj.object.tol == pytest.approx(0.004545454545454545, abs=0.000001)
+    assert obj.object.vm_delta_pu == pytest.approx(0.010795454545454546, abs=0.000001)
+    assert math.isnan(obj.object.vm_lower_pu)
+    assert math.isnan(obj.object.vm_upper_pu)
+    assert None is obj.object.vm_set_pu
 
 
 def test_fullgrid_trafo_characteristic_table(fullgrid_v3):
