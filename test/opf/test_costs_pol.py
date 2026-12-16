@@ -8,6 +8,7 @@ import pytest
 
 from pandapower.create import (
     create_buses,
+    create_dcline,
     create_ext_grid,
     create_gen,
     create_lines,
@@ -16,7 +17,7 @@ from pandapower.create import (
     create_sgen,
 )
 from pandapower.network import pandapowerNet
-from pandapower.run import runopp
+from pandapower.run import rundcopp, runopp
 
 
 def test_cost_pol_gen():
@@ -152,6 +153,43 @@ def test_cost_pol_q():
 
     assert net["OPF_converged"]
     assert np.isclose(net.res_cost, net.res_sgen.q_mvar.values**2)
+
+
+@pytest.mark.parametrize("gen_index", [0, 1, 2])
+def test_cost_pol_dcline_with_gen_index(gen_index):
+    """The dcline cost must stay on the dcline when the gen labels do not start at 0."""
+    net = pandapowerNet(name="test_cost_pol_dcline_with_gen_index")
+    b5, b3, b2, b4, b1 = create_buses(net, 5, 380)
+    create_ext_grid(net, b1, 1.02, min_p_mw=0.0, max_p_mw=1e9)
+    create_lines(net, [b1, b3, b4], [b2, b4, b5], [30, 20, 20], "490-AL1/64-ST1A 380.0")
+    create_dcline(
+        net,
+        from_bus=b2,
+        to_bus=b3,
+        p_mw=200,
+        loss_percent=0.0,
+        loss_mw=0.0,
+        vm_from_pu=1.01,
+        vm_to_pu=1.012,
+        max_p_mw=1000,
+        index=4,
+    )
+    create_load(net, bus=b4, p_mw=800, controllable=False)
+    create_ext_grid(net, b5, 1.02, min_p_mw=0.0, max_p_mw=1e9)
+    create_gen(net, b4, p_mw=0, min_p_mw=0, max_p_mw=100, index=gen_index)
+    net.line["max_loading_percent"] = 1000
+
+    create_poly_cost(net, 0, "ext_grid", cp1_eur_per_mw=10)
+    create_poly_cost(net, 1, "ext_grid", cp1_eur_per_mw=20)
+    create_poly_cost(net, gen_index, "gen", cp1_eur_per_mw=50)
+    # 10 + 15 for power sent over the dcline is more than the 20 of the second ext_grid
+    create_poly_cost(net, 4, "dcline", cp1_eur_per_mw=15)
+
+    rundcopp(net)
+    assert net["OPF_converged"]
+    assert np.isclose(net.res_dcline.p_from_mw.at[4], 0, atol=1e-3)
+    assert np.allclose(net.res_ext_grid.p_mw.values, [0, 800], atol=1e-3)
+    assert np.isclose(net.res_cost, 800 * 20, atol=1e-2)
 
 
 if __name__ == "__main__":

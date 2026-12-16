@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] OPF: the cost of a dcline was mapped to the generator at the position of its from side generator in ``net.gen`` instead of the generator with that label, so if the gen index does not start at 0 (e.g. after removing gens or with ``create_gen(..., index=1)``) the dcline cost was put on another dcline generator or on a user gen. A dcline that should stay at 0 MW then transferred 800 MW with a negative total cost in the test case
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
