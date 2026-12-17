@@ -30,11 +30,14 @@ def _calc_ikss(net, ppci_0, ppci_1, ppci_2, bus_idx):
 
     # Determine value of the voltage source
     if net._options.get("use_pre_fault_voltage", False):
+        # use voltage magnitudes and angles from a previous power flow
         V0 = np.full((n_bus, n_sc_bus), ppci_1["bus"][:, [VM]] * np.exp(np.deg2rad(ppci_1["bus"][:, [VA]]) * 1j))
     else:
+        # IEC 60909: use voltage factors with zero initial phase angles
         V0 = np.full((n_bus, n_sc_bus), ppci_1["bus"][bus_idx, C_MAX if case == "max" else C_MIN], dtype=np.complex128)
 
         if not net._options.get("iec_c_factors", True):
+            # Fault Flow: account for transformer phase shifts in the pre-fault voltages without running a power flow
             angles = _init_sc_voltage_angles(ppci_1)
             V0 *= np.exp(1j * np.deg2rad(angles[:, None]))
 
@@ -501,11 +504,14 @@ def _init_sc_voltage_angles(ppci):
         Raises an error if phase shifts are inconsistent or buses cannot be reached from a reference bus.
 
         Returns the voltage angle of each bus in degrees.
-        """
+    """
+
+    # initialize unknown bus angles and adjacency list
     n_bus = ppci["bus"].shape[0]
     angles = np.full(n_bus, np.nan)
     adjacency = [[] for _ in range(n_bus)]
 
+    # build network connectivity using in-service branches
     for branch in ppci["branch"]:
         if branch[BR_STATUS].real == 0:
             continue
@@ -514,29 +520,36 @@ def _init_sc_voltage_angles(ppci):
         t = int(branch[T_BUS].real)
         shift = branch[SHIFT].real
 
+        # store phase shifts in both directions
         adjacency[f].append((t, -shift))
         adjacency[t].append((f, shift))
 
+    # initialize voltage angles at reference buses
     ref_buses = np.where(ppci["bus"][:, BUS_TYPE] == REF)[0]
     angles[ref_buses] = ppci["bus"][ref_buses, VA]
 
     stack = list(ref_buses)
 
+    # propagate voltage angles through the grid (depth-first search)
     while stack:
         f = stack.pop()
 
         for t, shift in adjacency[f]:
             angle = angles[f] + shift
 
+            # assign voltage angle to previously unvisited buses
             if np.isnan(angles[t]):
                 angles[t] = angle
                 stack.append(t)
             else:
+                # check angle consistency when a bus is reached again
+                # normalize angle difference to [-180, 180)
                 delta = (angles[t] - angle + 180) % 360 - 180
 
                 if not np.isclose(delta, 0, atol=1e-8):
                     raise ValueError("Inconsistent transformer phase shifts")
 
+    # ensure that all buses are reachable from a reference bus
     if np.any(np.isnan(angles)):
         raise ValueError("Missing reference bus for voltage angle initialization")
 

@@ -309,6 +309,10 @@ def _add_trafo_sc_impedance_zero(net, ppc, trafo_df=None, k_st=None):
         #       Transformer magnetising impedance for zero sequence
         # =============================================================================
         z_m = z_sc * mag0_ratio
+        if mode == "sc" and vector_group.lower() == "ynyn":
+            if not net._options["use_pre_fault_voltage"]:
+                # ToDo: check if IEC conform!
+                z_m *= kt
         x_m = z_m / np.sqrt(mag0_rx ** 2 + 1)
         r_m = x_m * mag0_rx
         r0_trafo_mag = r_m / parallel

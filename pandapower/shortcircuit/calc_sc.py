@@ -85,6 +85,7 @@ def calc_sc(net, fault_bus=None, fault="LLL", case='max', lv_tol_percent=10,
         **branch_results** (bool, False) defines if short-circuit results are calculated on all branches, namely on the entire grid
 
         **use_pre_fault_voltage** (bool, False) whether to consider the pre-fault grid state (superposition method, "Type C"). The user must first execute pp.runpp(net) before executing sc.calc_sc in this case
+        ToDo: add docu for iec_c_factors
 
     OUTPUT:
 

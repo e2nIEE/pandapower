@@ -87,6 +87,29 @@ cases = {
     }
 }
 
+## vector groups
+vector_groups = {
+    "YNyn0": {
+        "TransformerConnection": "Yg_Yg",
+        "PhaseShift": "0deg"
+    },
+    "Yyn0": {
+        "TransformerConnection": "Y_Yg",
+        "PhaseShift": "0deg"
+    },
+    "Dyn1": {
+        "TransformerConnection": "D_Yg",
+        "PhaseShift": "330deg"
+    },
+    "Dd0": {
+        "TransformerConnection": "D_D",
+        "PhaseShift": "0deg"
+    },
+    "Yd1": {
+        "TransformerConnection": "Y_D",
+        "PhaseShift": "330deg"
+    }
+}
 
 ## helper function: String -> float
 def parse_num(s):
@@ -159,30 +182,43 @@ def get_cyme_sc_iec_df(study_name: str, save_df: bool = False, save_name: str | 
 
     # create dataframe
     rows = []
-    for case_name, parameters in cases_iec.items():
-        for parameter, value in parameters.items():
-            property_id = (f'ParametersConfigurations[{config_index}].{parameter}')
-            sc.SetValue(value, property_id)
 
-        sc.Run()
+    transformers = get_cyme_transformers()
 
-        for nw in networks:
-            for node in cympy.study.ListNodes(cympy.enums.NodeType.All, nw):
+    vg_cases = vector_groups if transformers else {"no_trafo": {}}
 
-                row = {
-                    "grid": nw,
-                    "bus": node.ID,
-                    "case": case_name,
-                    **parameters
-                }
+    for vg_name, vg_parameters in vg_cases.items():
 
-                for kw in keywords_iec:
-                    try:
-                        row[kw] = parse_num(cympy.study.QueryInfoNode(kw, node.ID, 9))
-                    except (cympy.err.CymError, TypeError, ValueError):
-                        row[kw] = None
+        # Set transformer parameters
+        for trafo in transformers:
+            for parameter, value in vg_parameters.items():
+                trafo.SetValue(value, parameter)
 
-                rows.append(row)
+        for case_name, parameters in cases_iec.items():
+            for parameter, value in parameters.items():
+                property_id = (f'ParametersConfigurations[{config_index}].{parameter}')
+                sc.SetValue(value, property_id)
+
+            sc.Run()
+
+            for nw in networks:
+                for node in cympy.study.ListNodes(cympy.enums.NodeType.All, nw):
+
+                    row = {
+                        "grid": nw,
+                        "bus": node.ID,
+                        "case": case_name,
+                        "vector_group": vg_name,
+                        **parameters
+                    }
+
+                    for kw in keywords_iec:
+                        try:
+                            row[kw] = parse_num(cympy.study.QueryInfoNode(kw, node.ID, 9))
+                        except (cympy.err.CymError, TypeError, ValueError):
+                            row[kw] = None
+
+                    rows.append(row)
 
     df = pd.DataFrame(rows)
     df = df.sort_values(by=['case', 'bus'], ignore_index=True)
@@ -246,87 +282,100 @@ def get_cyme_sc_df(study_name: str, save_df: bool = False, save_name: str | None
     rows = []
     rows_bus = []
 
-    for case_name, parameters in cases.items():
+    transformers = get_cyme_transformers()
 
-        for parameter, value in parameters.items():
-            property_id = f"ParametersConfigurations[{config_index}].{parameter}"
-            sc.SetValue(value, property_id)
+    vg_cases = vector_groups if transformers else {"no_trafo": {}}
 
-        for fault_type, fault_phase in fault_cases.items():
+    for vg_name, vg_parameters in vg_cases.items():
 
-            # activate/deactivate fault type
-            for ft in fault_types:
-                sc.SetValue(
-                    ft == fault_type,
-                    f"ShuntFault.FaultType{ft}"
-                )
+        # Set transformer parameters
+        for trafo in transformers:
+            for parameter, value in vg_parameters.items():
+                trafo.SetValue(value, parameter)
 
-            sc.SetValue(fault_phase, "ShuntFault.FaultPhase")
-            if fault_type == "LLG":
-                sc.SetValue(0.0, f"ParametersConfigurations[{config_index}].LGFaultResistanceOHMS")
-                sc.SetValue(0.0, f"ParametersConfigurations[{config_index}].LGFaultReactanceOHMS")
-            else:
-                sc.SetValue(parameters["LGFaultResistanceOHMS"],
-                            f"ParametersConfigurations[{config_index}].LGFaultResistanceOHMS")
-                sc.SetValue(parameters["LGFaultReactanceOHMS"],
-                            f"ParametersConfigurations[{config_index}].LGFaultReactanceOHMS")
-            sc.Run()
-            
-            # branch currents
-            for section in cympy.study.ListSections():
+        for case_name, parameters in cases.items():
 
-                row = {
-                    "section": section.ID,
-                    "faulted_bus": faulted_bus,
-                    "case": case_name,
-                    "fault_type": fault_type,
-                    "fault_phase": fault_phase,
-                    **parameters
-                }
+            for parameter, value in parameters.items():
+                property_id = f"ParametersConfigurations[{config_index}].{parameter}"
+                sc.SetValue(value, property_id)
 
-                for kw in keywords_lines:
-                    try:
-                        row[kw] = parse_num(
-                            cympy.study.QueryInfoSection(
-                                kw, section.ID, 10
-                            )
-                        )
-                    except (cympy.err.CymError, TypeError, ValueError):
-                        row[kw] = None
+            for fault_type, fault_phase in fault_cases.items():
 
-                rows.append(row)
+                # activate/deactivate fault type
+                for ft in fault_types:
+                    sc.SetValue(
+                        ft == fault_type,
+                        f"ShuntFault.FaultType{ft}"
+                    )
 
-            # bus voltages
-            for nw in networks:
-                for node in cympy.study.ListNodes(
-                        cympy.enums.NodeType.All, nw
-                ):
+                sc.SetValue(fault_phase, "ShuntFault.FaultPhase")
+                if fault_type == "LLG":
+                    sc.SetValue(0.0, f"ParametersConfigurations[{config_index}].LGFaultResistanceOHMS")
+                    sc.SetValue(0.0, f"ParametersConfigurations[{config_index}].LGFaultReactanceOHMS")
+                else:
+                    sc.SetValue(parameters["LGFaultResistanceOHMS"],
+                                f"ParametersConfigurations[{config_index}].LGFaultResistanceOHMS")
+                    sc.SetValue(parameters["LGFaultReactanceOHMS"],
+                                f"ParametersConfigurations[{config_index}].LGFaultReactanceOHMS")
+                sc.Run()
 
-                    row_bus = {
-                        "network": nw,
-                        "bus": node.ID,
+                # branch currents
+                for section in cympy.study.ListSections():
+
+                    row = {
+                        "section": section.ID,
                         "faulted_bus": faulted_bus,
                         "case": case_name,
+                        "vector_group": vg_name,
                         "fault_type": fault_type,
                         "fault_phase": fault_phase,
                         **parameters
                     }
 
-                    for kw in keywords_bus:
+                    for kw in keywords_lines:
                         try:
-                            row_bus[kw] = parse_num(cympy.study.QueryInfoNode(kw, node.ID, 10))
+                            row[kw] = parse_num(
+                                cympy.study.QueryInfoSection(
+                                    kw, section.ID, 10
+                                )
+                            )
                         except (cympy.err.CymError, TypeError, ValueError):
-                            row_bus[kw] = None
+                            row[kw] = None
 
-                    rows_bus.append(row_bus)
+                    rows.append(row)
+
+                # bus voltages
+                for nw in networks:
+                    for node in cympy.study.ListNodes(
+                            cympy.enums.NodeType.All, nw
+                    ):
+
+                        row_bus = {
+                            "network": nw,
+                            "bus": node.ID,
+                            "faulted_bus": faulted_bus,
+                            "case": case_name,
+                            "vector_group": vg_name,
+                            "fault_type": fault_type,
+                            "fault_phase": fault_phase,
+                            **parameters
+                        }
+
+                        for kw in keywords_bus:
+                            try:
+                                row_bus[kw] = parse_num(cympy.study.QueryInfoNode(kw, node.ID, 10))
+                            except (cympy.err.CymError, TypeError, ValueError):
+                                row_bus[kw] = None
+
+                        rows_bus.append(row_bus)
 
     # Branch Currents DataFrame
     df = pd.DataFrame(rows)
-    df = df.sort_values(by=["case", "fault_type", "section"], ignore_index=True)
+    df = df.sort_values(by=["vector_group", "case", "fault_type", "section"], ignore_index=True)
 
     # Bus Voltages DataFrame
     df_bus = pd.DataFrame(rows_bus)
-    df_bus = df_bus.sort_values(by=["case", "fault_type", "bus"], ignore_index=True)
+    df_bus = df_bus.sort_values(by=["vector_group", "case", "fault_type", "bus"], ignore_index=True)
 
     # save results
     if save_df:
@@ -340,4 +389,14 @@ def get_cyme_sc_df(study_name: str, save_df: bool = False, save_name: str | None
     return df, df_bus
 
 
+##
+def get_cyme_transformers():
+    """
+    Return all transformer devices in the currently opened CYME study.
+    """
+    return [
+        device
+        for device in cympy.study.ListDevices()
+        if "transformer" in device.GetObjType().lower()
+    ]
 ##

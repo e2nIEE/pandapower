@@ -6,11 +6,25 @@ from pandapower.shortcircuit import calc_sc
 import pandas as pd
 import getpass
 import os
+import warnings
 
+warnings.filterwarnings(
+    "ignore",
+    category=FutureWarning,
+    message="Downcasting object dtype arrays.*"
+)
+
+faults = ["LLL", "LL", "LLG", "LG"]
+vector_groups_pp = {
+    "YNyn0": {"vector_group": "YNyn", "shift_degree": 0},
+    "Yyn0": {"vector_group": "Yyn", "shift_degree": 0},
+    "Dyn1": {"vector_group": "Dyn", "shift_degree": 30},
+    "Dd0": {"vector_group": "Dd", "shift_degree": 0},
+    "Yd1": {"vector_group": "Yd", "shift_degree": 30}
+}
 
 def create_df_for_iec_sc_comparison(pp_path, cyme_path):
     # specify parameters and cases to compare
-    faults = ["LLL", "LL", "LLG", "LG"]
     cyme_col = {"LLL": "IEC_LLL_Ik", "LL": "IEC_LL_Ik", "LLG": "IEC_LLG_Ik", "LG": "IEC_LG_Ik"}
     imp = {"rk0_ohm": "R0ohm", "xk0_ohm": "X0ohm", "rk1_ohm": "R1ohm",
            "xk1_ohm": "X1ohm", "rk2_ohm": "R2ohm", "xk2_ohm": "X2ohm"}
@@ -22,25 +36,71 @@ def create_df_for_iec_sc_comparison(pp_path, cyme_path):
     net = pp.from_json(pp_path)
     net.line.endtemp_degree = 20  # has to be same as line operating temperature in CYME
 
-    pp_rows = []
-    for case, tol, cyme_case in scenarios:
-        for fault in faults:
-            calc_sc(net, fault=fault, branch_results=True, case=case, lv_tol_percent=tol, iec_c_factors=True)
-            r = net.res_bus_sc
-            icols = [c for c in ("ikss_a_ka", "ikss_b_ka", "ikss_c_ka") if c in r.columns] or ["ikss_ka"]
 
-            pp_rows.append(pd.DataFrame({
-                "bus_name": net.bus.name,
-                "case": cyme_case, "fault": fault, "quantity": "ikss_ka",
-                "pp": r[icols].max(axis=1).values,
-            }))
-            if fault == "LLL":  # impedance is the same for all fault types
-                z = r[list(imp)].reset_index(drop=True)
-                z["bus_name"] = net.bus.name
-                z["case"] = cyme_case
-                z["fault"] = fault
-                pp_rows.append(z.melt(id_vars=["bus_name", "case", "fault"],
-                                      var_name="quantity", value_name="pp"))
+    # fixes mismatches for ynyn vector group:
+    # ToDo: validate this!
+    def complex_z(z, xr):
+        r = z / np.sqrt(1 + xr ** 2)
+        return r + 1j * r * xr
+
+    z_ps = complex_z(3, 9999)
+    z_pm = complex_z(5.7, 9999)
+    z_sm = complex_z(3.3, 9999)
+
+    z_m = (z_pm + z_sm - z_ps) / 2
+
+    net.trafo.vk0_percent = abs(z_ps)
+    net.trafo.vkr0_percent = z_ps.real
+    net.trafo.mag0_percent = abs(z_m) / abs(z_ps)
+    net.trafo.mag0_rx = z_m.real / z_m.imag
+    z_p = (z_ps + z_pm - z_sm) / 2
+    net.trafo.si0_hv_partial = (z_p / z_ps).real
+
+    pp_rows = []
+
+    vg_cases = vector_groups_pp if not net.trafo.empty else {"no_trafo": {}}
+
+    for vg_name, vg_parameters in vg_cases.items():
+
+        for parameter, value in vg_parameters.items():
+            net.trafo[parameter] = value
+
+        for case, tol, cyme_case in scenarios:
+            for fault in faults:
+
+                calc_sc(
+                    net, fault=fault, branch_results=True,
+                    case=case, lv_tol_percent=tol,
+                    iec_c_factors=True
+                )
+
+                r = net.res_bus_sc
+                icols = [
+                            c for c in ("ikss_a_ka", "ikss_b_ka", "ikss_c_ka")
+                            if c in r.columns
+                        ] or ["ikss_ka"]
+
+                pp_rows.append(pd.DataFrame({
+                    "bus_name": net.bus.name,
+                    "case": cyme_case,
+                    "vector_group": vg_name,
+                    "fault": fault,
+                    "quantity": "ikss_ka",
+                    "pp": r[icols].max(axis=1).values,
+                }))
+
+                if fault == "LLL":
+                    z = r[list(imp)].reset_index(drop=True)
+                    z["bus_name"] = net.bus.name.to_numpy()
+                    z["case"] = cyme_case
+                    z["fault"] = fault
+                    z["vector_group"] = vg_name
+
+                    pp_rows.append(z.melt(
+                        id_vars=["bus_name", "case", "fault", "vector_group"],
+                        var_name="quantity",
+                        value_name="pp"
+                    ))
     pp_all = pd.concat(pp_rows, ignore_index=True)
     pp_all.bus_name = pp_all.bus_name.str.upper()
     if not pp_all.bus_name.str.contains('BUS').any():
@@ -50,13 +110,13 @@ def create_df_for_iec_sc_comparison(pp_path, cyme_path):
     df_cyme = get_cyme_sc_iec_df(cyme_path)
     df_cyme["bus_name"] = norm(df_cyme["bus"])
 
-    cyme_currents = (df_cyme[["bus_name", "case", *cyme_col.values()]]
-                     .melt(id_vars=["bus_name", "case"], var_name="c", value_name="cyme")
+    cyme_currents = (df_cyme[["bus_name", "case", "vector_group", *cyme_col.values()]]
+                     .melt(id_vars=["bus_name", "case", "vector_group"], var_name="c", value_name="cyme")
                      .assign(fault=lambda d: d["c"].map({v: k for k, v in cyme_col.items()}),
                              quantity="ikss_ka")
                      .drop(columns="c"))
-    cyme_impedance = (df_cyme.rename(columns={v: k for k, v in imp.items()})[["bus_name", "case", *imp]]
-                      .melt(id_vars=["bus_name", "case"], var_name="quantity", value_name="cyme")
+    cyme_impedance = (df_cyme.rename(columns={v: k for k, v in imp.items()})[["bus_name", "case", "vector_group", *imp]]
+                      .melt(id_vars=["bus_name", "case", "vector_group"], var_name="quantity", value_name="cyme")
                       .assign(fault="LLL"))
     cyme_all = pd.concat([cyme_currents, cyme_impedance], ignore_index=True)
 
@@ -66,7 +126,7 @@ def create_df_for_iec_sc_comparison(pp_path, cyme_path):
 def compare_pp_cyme_iec_sc(pp_path, cyme_path):
     pp_all, cyme_all = create_df_for_iec_sc_comparison(pp_path, cyme_path)
     # comparison
-    result = pp_all.merge(cyme_all, on=["bus_name", "case", "fault", "quantity"])
+    result = pp_all.merge(cyme_all, on=["bus_name", "case", "vector_group", "fault", "quantity"], validate="one_to_one")
     assert len(result) > 0, "0 results – check bus/case names"
     result["delta_abs"] = result["pp"] - result["cyme"]
     result["delta_pct"] = np.abs(np.round(100 * result["delta_abs"] / result["cyme"], 5))
@@ -87,7 +147,6 @@ def compare_pp_cyme_iec_sc(pp_path, cyme_path):
 
 def create_df_for_sc_comparison(pp_path, cyme_path):
     # specify parameters and cases to compare
-    FAULTS = ["LLL", "LL", "LLG", "LG"]
     BRANCH_CURRENTS = ["ikss_a_from_ka", "ikss_a_to_ka", "ikss_b_from_ka", "ikss_b_to_ka",
              "ikss_c_from_ka", "ikss_c_to_ka", "ikss_a_from_degree", "ikss_a_to_degree",
              "ikss_b_from_degree", "ikss_b_to_degree", "ikss_c_from_degree", "ikss_c_to_degree"]
@@ -117,41 +176,70 @@ def create_df_for_sc_comparison(pp_path, cyme_path):
     net = pp.from_json(pp_path)
     print(f"pandapower fault location: {net.bus.loc[fault_bus, 'name']}")
     net.line.endtemp_degree = 20  # has to be same as line operating temperature in CYME
-    net.line.c0_nf_per_km = 0  # important for non-standard SC calculation
-    net.trafo["shift_degree"] = - net.trafo["shift_degree"]  # different conversion in CYME
+    net.line.c0_nf_per_km = 1e-6  # important for non-standard SC calculation
+    # net.trafo["shift_degree"] = - net.trafo["shift_degree"]  # different conversion in CYME
+
+    # fixes mismatches for ynyn vector group:
+    # ToDo: validate this!
+    def complex_z(z, xr):
+        r = z / np.sqrt(1 + xr ** 2)
+        return r + 1j * r * xr
+
+    z_ps = complex_z(3, 9999)
+    z_pm = complex_z(5.7, 9999)
+    z_sm = complex_z(3.3, 9999)
+
+    z_m = (z_pm + z_sm - z_ps) / 2
+
+    net.trafo.vk0_percent = abs(z_ps)
+    net.trafo.vkr0_percent = z_ps.real
+    net.trafo.mag0_percent = abs(z_m) / abs(z_ps)
+    net.trafo.mag0_rx = z_m.real / z_m.imag
+    z_p = (z_ps + z_pm - z_sm) / 2
+    net.trafo.si0_hv_partial = (z_p / z_ps).real
 
     pp_rows = []
     pp_rows_bus = []
-    for case, tol, cyme_case, r_fault, x_fault in SCENARIOS:
-        for fault in FAULTS:
-            calc_sc(net, fault_bus=fault_bus, fault=fault, branch_results=True, case=case, lv_tol_percent=tol,
-                    r_fault_ohm=r_fault, x_fault_ohm=x_fault, iec_c_factors=False)
 
-            # Branch currents
-            part = net.res_line_sc[BRANCH_CURRENTS].copy()
-            part.index = net.line.name.to_numpy()
-            part = (part.rename_axis("line_name").reset_index().melt(id_vars="line_name", var_name="quantity",
-                                                                     value_name="pp"))
+    vg_cases = vector_groups_pp if not net.trafo.empty else {"no_trafo": {}}
 
-            part["case"] = cyme_case
-            part["fault"] = fault
-            part["r_fault_ohm"] = r_fault
-            part["x_fault_ohm"] = x_fault
+    for vg_name, vg_parameters in vg_cases.items():
 
-            pp_rows.append(part)
+        for parameter, value in vg_parameters.items():
+            net.trafo[parameter] = value
 
-            # Bus voltages
-            part_bus = net.res_bus_sc[BUS_VOLTAGES].copy()
-            part_bus.index = net.bus.loc[part_bus.index, "name"].to_numpy()
-            part_bus = (part_bus.rename_axis("bus_name").reset_index().melt(id_vars="bus_name", var_name="quantity",
-                                                                            value_name="pp"))
+        for case, tol, cyme_case, r_fault, x_fault in SCENARIOS:
+            for fault in faults:
+                calc_sc(net, fault_bus=fault_bus, fault=fault, branch_results=True, case=case, lv_tol_percent=tol,
+                        r_fault_ohm=r_fault, x_fault_ohm=x_fault, iec_c_factors=False)
 
-            part_bus["case"] = cyme_case
-            part_bus["fault"] = fault
-            part_bus["r_fault_ohm"] = r_fault
-            part_bus["x_fault_ohm"] = x_fault
+                # Branch currents
+                part = net.res_line_sc[BRANCH_CURRENTS].copy()
+                part.index = net.line.name.to_numpy()
+                part = (part.rename_axis("line_name").reset_index().melt(id_vars="line_name", var_name="quantity",
+                                                                         value_name="pp"))
 
-            pp_rows_bus.append(part_bus)
+                part["case"] = cyme_case
+                part["vector_group"] = vg_name
+                part["fault"] = fault
+                part["r_fault_ohm"] = r_fault
+                part["x_fault_ohm"] = x_fault
+
+                pp_rows.append(part)
+
+                # Bus voltages
+                part_bus = net.res_bus_sc[BUS_VOLTAGES].copy()
+                part_bus.index = net.bus.loc[part_bus.index, "name"].to_numpy()
+                part_bus = (part_bus.rename_axis("bus_name").reset_index().melt(id_vars="bus_name", var_name="quantity",
+                                                                                value_name="pp"))
+
+                part_bus["case"] = cyme_case
+                part_bus["vector_group"] = vg_name
+                part_bus["fault"] = fault
+                part_bus["r_fault_ohm"] = r_fault
+                part_bus["x_fault_ohm"] = x_fault
+
+                pp_rows_bus.append(part_bus)
 
     # Branch Currents DataFrame
     pp_all = pd.concat(pp_rows, ignore_index=True)
@@ -195,7 +283,7 @@ def create_df_for_sc_comparison(pp_path, cyme_path):
     # Branch currents
     df_cyme["line_name"] = norm(df_cyme["section"])
     cyme_all = (df_cyme.rename(columns={"fault_type": "fault", **CYME_LINE_COL})
-                [["line_name", "case", "fault", *CYME_LINE_COL.values()]].melt(id_vars=["line_name", "case", "fault"],
+                [["line_name", "case", "vector_group", "fault", *CYME_LINE_COL.values()]].melt(id_vars=["line_name", "case", "vector_group", "fault"],
                                                                                var_name="quantity", value_name="cyme"))
 
     # Convert A to kA
@@ -205,7 +293,7 @@ def create_df_for_sc_comparison(pp_path, cyme_path):
     # Bus voltages
     df_cyme_bus["bus_name"] = norm(df_cyme_bus["bus"])
     cyme_all_bus = (df_cyme_bus.rename(columns={"fault_type": "fault", **CYME_BUS_COL})
-                    [["bus_name", "case", "fault", *CYME_BUS_COL.values()]].melt(id_vars=["bus_name", "case", "fault"],
+                    [["bus_name", "case", "vector_group","fault", *CYME_BUS_COL.values()]].melt(id_vars=["bus_name", "case","vector_group", "fault"],
                                                                                  var_name="quantity",
                                                                                  value_name="cyme"))
 
@@ -216,7 +304,7 @@ def compare_pp_cyme_sc(pp_path, cyme_path):
     pp_all, cyme_all, pp_all_bus, cyme_all_bus = create_df_for_sc_comparison(pp_path, cyme_path)
 
     def compare_results(pp_df, cyme_df, element_col):
-        merge_cols = [element_col, "case", "fault", "quantity"]
+        merge_cols = [element_col, "case", "vector_group", "fault", "quantity"]
         result = pp_df.merge(cyme_df, on=merge_cols, validate="one_to_one")
         assert len(result) > 0, "0 results – check element/case names"
 
@@ -255,7 +343,7 @@ def compare_pp_cyme_sc(pp_path, cyme_path):
 ##
 if __name__ == "__main__":
     ## test series 1
-    bus = 4
+    bus = 20
     GRID_DIR = os.path.join(os.path.dirname(pp.__file__), "test", "shortcircuit", "sce_tests", "test_grids", "sce2027")
     NET_PATH = os.path.join(GRID_DIR, f"{bus}_bus_grid.json")
     user = getpass.getuser()

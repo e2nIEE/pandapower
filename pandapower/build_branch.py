@@ -1350,14 +1350,14 @@ def _transformer_correction_factor(trafo_df, vk, vkr, sn, c, case, iec_c_factors
 
         """
 
-    if not iec_c_factors:
-        return np.ones(len(trafo_df))
-
     if "power_station_unit" in trafo_df.columns:
         power_station_unit = trafo_df.power_station_unit.fillna(False).values.astype(bool)
     else:
         power_station_unit = np.zeros(len(trafo_df)).astype(bool)
-    if case == "max":
+    if not iec_c_factors:
+        # always use kt = 1 for non-standard short circuit calculations (Fault Flow)
+        kt = 1
+    elif case == "max":
         zt = vk / 100
         rt = vkr / 100
         xt = np.sqrt(zt ** 2 - rt ** 2)
