@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``pq_from_cosphi`` raised ``ValueError: Unknown qmodes`` for array input with the deprecated ``qmode`` values ``"ind"`` and ``"cap"``, as the longer replacement names were truncated in a fixed-width string array. The array path now returns the same values as the scalar path and as ``"underexcited"`` and ``"overexcited"`` (#3419)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

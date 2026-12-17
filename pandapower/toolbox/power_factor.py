@@ -99,7 +99,7 @@ def _pq_from_cosphi_bulk(s, cosphi, qmode, pmode, len_=None):
     else:
         s = np.array(ensure_iterability(s, len_))
     cosphi = np.array(ensure_iterability(cosphi, len_))
-    qmode = np.array(ensure_iterability(qmode, len_))
+    qmode = np.array(ensure_iterability(qmode, len_), dtype=object)
     pmode = np.array(ensure_iterability(pmode, len_))
 
     # "ind" -> "underexcited", "cap" -> "overexcited"

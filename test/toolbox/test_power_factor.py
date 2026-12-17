@@ -57,6 +57,25 @@ def test_pq_from_cosphi():
     assert np.isclose(q, 0)
 
 
+@pytest.mark.parametrize("pmode", ["load", "gen"])
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("ind", "underexcited"),
+        ("cap", "overexcited"),
+        (["ind", "cap"], ["underexcited", "overexcited"]),
+        (["ind", "overexcited"], ["underexcited", "overexcited"]),
+        (np.array(["ind", "cap"]), ["underexcited", "overexcited"]),
+    ],
+)
+def test_pq_from_cosphi_deprecated_qmodes_array(old, new, pmode):
+    s = np.array([1.0, 2.0])
+    p_old, q_old = pq_from_cosphi(s, 0.9, old, pmode)
+    p_new, q_new = pq_from_cosphi(s, 0.9, new, pmode)
+    assert np.allclose(p_old, p_new)
+    assert np.allclose(q_old, q_new)
+
+
 def test_cosphi_from_pq():
     cosphi, s, qmode, pmode = cosphi_from_pq(1, 0.4)
     assert np.isclose(cosphi, 0.9284766908852593)
