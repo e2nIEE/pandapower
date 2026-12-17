@@ -3,6 +3,7 @@ sys.path.append(r"C:\Program Files\CYME\CYME")
 import cympy
 import pandas as pd
 import os
+import numpy as np
 
 
 ## IEC parameters
@@ -52,7 +53,8 @@ keywords_lines = [
 ]
 
 keywords_bus = [
-    "VpuA", "VpuB", "VpuC",
+    # "VpuA", "VpuB", "VpuC",
+    "VLNA", "VLNB", "VLNC",
     "PH-AngleAinput", "PH-AngleBinput", "PH-AngleCinput"
 ]
 

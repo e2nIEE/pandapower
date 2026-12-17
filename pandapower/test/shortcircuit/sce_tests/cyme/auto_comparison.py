@@ -263,8 +263,41 @@ def create_df_for_sc_comparison(pp_path, cyme_path):
     df_cyme = df_cyme.copy()
     df_cyme_bus = df_cyme_bus.copy()
 
-    I_ZERO_TOL = 1e-3  # A
-    V_ZERO_TOL = 1e-9  # p.u.
+    # Normalize pandapower bus names
+    bus_names = norm(net.bus["name"])
+
+    if not bus_names.str.contains("BUS").any():
+        bus_names = "BUS_" + bus_names
+
+    # Map nominal line-to-line voltages
+    vn_kv_map = pd.Series(
+        net.bus["vn_kv"].to_numpy(),
+        index=bus_names.to_numpy()
+    )
+
+    # Normalize CYME bus names
+    df_cyme_bus["bus_name"] = norm(df_cyme_bus["bus"])
+
+    df_cyme_bus["vn_kv"] = df_cyme_bus["bus_name"].map(vn_kv_map)
+
+    # Check for missing nominal voltages
+    if df_cyme_bus["vn_kv"].isna().any():
+        missing = df_cyme_bus.loc[
+            df_cyme_bus["vn_kv"].isna(), "bus_name"
+        ].unique()
+
+        raise ValueError(f"Missing nominal voltages: {missing}")
+
+    # Convert CYME line-to-neutral voltages to per unit
+    v_base_ln_kv = df_cyme_bus["vn_kv"] / np.sqrt(3)
+
+    for phase in ("A", "B", "C"):
+        df_cyme_bus[f"Vpu{phase}"] = (
+                df_cyme_bus[f"VLN{phase}"] / v_base_ln_kv
+        )
+
+    I_ZERO_TOL = 1e-2  # A
+    V_ZERO_TOL = 1e-5  # p.u.
 
     # Branch currents
     for phase in ["A", "B", "C"]:
@@ -273,7 +306,7 @@ def create_df_for_sc_comparison(pp_path, cyme_path):
             angle = f"IAngle{phase}{side}"
 
             mask = df_cyme[mag].abs() < I_ZERO_TOL
-            df_cyme.loc[mask, [mag, angle]] = 0.0
+            df_cyme.loc[mask, angle] = 0.0
 
     # Bus voltages
     for phase in ["A", "B", "C"]:
@@ -281,7 +314,7 @@ def create_df_for_sc_comparison(pp_path, cyme_path):
         angle = f"PH-Angle{phase}input"
 
         mask = df_cyme_bus[mag].abs() <= V_ZERO_TOL
-        df_cyme_bus.loc[mask, [mag, angle]] = 0.0
+        df_cyme_bus.loc[mask, angle] = 0.0
 
     # Branch currents
     df_cyme["line_name"] = norm(df_cyme["section"])
@@ -346,7 +379,7 @@ def compare_pp_cyme_sc(pp_path, cyme_path):
 ##
 if __name__ == "__main__":
     ## test series 1
-    bus = 4  # 4 or 20
+    bus = 20  # 4 or 20
     GRID_DIR = os.path.join(os.path.dirname(pp.__file__), "test", "shortcircuit", "sce_tests", "test_grids", "sce2027")
     NET_PATH = os.path.join(GRID_DIR, f"{bus}_bus_grid.json")
     CYME_PATH = os.path.join(GRID_DIR, f"sce_{bus}_bus.zsxst")
@@ -367,6 +400,7 @@ if __name__ == "__main__":
 
     # IEC
     result_iec = compare_pp_cyme_iec_sc(NET_PATH, CYME_PATH)
+    result_iec_failed = result_iec.loc[~result_iec["matching"]]
 
     # non-standard
     result, result_bus = compare_pp_cyme_sc(NET_PATH, CYME_PATH)
