@@ -4,7 +4,6 @@ from pandapower.test.shortcircuit.sce_tests.cyme.get_cyme_results import (get_cy
 import pandapower as pp
 from pandapower.shortcircuit import calc_sc
 import pandas as pd
-import getpass
 import os
 import warnings
 
@@ -343,11 +342,10 @@ def compare_pp_cyme_sc(pp_path, cyme_path):
 ##
 if __name__ == "__main__":
     ## test series 1
-    bus = 20
+    bus = 4
     GRID_DIR = os.path.join(os.path.dirname(pp.__file__), "test", "shortcircuit", "sce_tests", "test_grids", "sce2027")
     NET_PATH = os.path.join(GRID_DIR, f"{bus}_bus_grid.json")
-    user = getpass.getuser()
-    CYME_PATH = fr"C:\Users\{user}\Documents\CYME 9.6\Default 9.6\Studies\sce_{bus}_bus.zsxst"
+    CYME_PATH = os.path.join(GRID_DIR, f"sce_{bus}_bus.zsxst")
 
     # IEC
     result_iec = compare_pp_cyme_iec_sc(NET_PATH, CYME_PATH)
@@ -360,8 +358,7 @@ if __name__ == "__main__":
     ## test series 2
     GRID_DIR = os.path.join(os.path.dirname(pp.__file__), "test", "shortcircuit", "sce_tests", "test_grids", "sce2027")
     NET_PATH = os.path.join(GRID_DIR, f"5_bus_grid_radial.json")
-    user = getpass.getuser()
-    CYME_PATH = fr"C:\Users\{user}\Documents\CYME 9.6\Default 9.6\Studies\sce_5_bus_radial.zsxst"
+    CYME_PATH = os.path.join(GRID_DIR, f"sce_5_bus_radial.zsxst")
 
     # IEC
     result_iec = compare_pp_cyme_iec_sc(NET_PATH, CYME_PATH)
