@@ -23,7 +23,6 @@ def get_readme_ff():
         ("Comparison", ""),
         ("Delta_abs", "Absolute deviation between CYME and pandapower, rounded to 9 decimal places."),
         ("Phase angles", "Angle differences are normalized to [-180, 180) degrees."),
-        ("Empty delta fields", "Relative deviation is undefined if the CYME reference value is zero."),
         ("", ""),
         ("Numerical zero handling", ""),
         ("Branch currents", "Current magnitudes below 1e-3 A and their corresponding phase angles are set to zero."),
@@ -53,5 +52,4 @@ def get_readme_iec():
         ("", ""),
         ("Comparison", ""),
         ("Delta_abs", "Absolute deviation between CYME and pandapower, rounded to 5 decimal places."),
-        ("Empty delta fields", "Relative deviation is undefined if the CYME reference value is zero.")
     ], columns=["Parameter", "Description"])

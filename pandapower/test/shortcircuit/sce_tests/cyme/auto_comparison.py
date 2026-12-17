@@ -12,6 +12,10 @@ warnings.filterwarnings(
     category=FutureWarning,
     message="Downcasting object dtype arrays.*"
 )
+warnings.filterwarnings(
+    "ignore",
+    message="Casting complex values to real discards the imaginary part"
+)
 
 faults = ["LLL", "LL", "LLG", "LG"]
 vector_groups_pp = {
@@ -342,7 +346,7 @@ def compare_pp_cyme_sc(pp_path, cyme_path):
 ##
 if __name__ == "__main__":
     ## test series 1
-    bus = 4
+    bus = 4  # 4 or 20
     GRID_DIR = os.path.join(os.path.dirname(pp.__file__), "test", "shortcircuit", "sce_tests", "test_grids", "sce2027")
     NET_PATH = os.path.join(GRID_DIR, f"{bus}_bus_grid.json")
     CYME_PATH = os.path.join(GRID_DIR, f"sce_{bus}_bus.zsxst")
@@ -356,9 +360,10 @@ if __name__ == "__main__":
     result_bus_failed = result_bus.loc[~result_bus["matching"]]
 
     ## test series 2
+    top = 'meshed'  # 'radial' or 'meshed'
     GRID_DIR = os.path.join(os.path.dirname(pp.__file__), "test", "shortcircuit", "sce_tests", "test_grids", "sce2027")
-    NET_PATH = os.path.join(GRID_DIR, f"5_bus_grid_radial.json")
-    CYME_PATH = os.path.join(GRID_DIR, f"sce_5_bus_radial.zsxst")
+    NET_PATH = os.path.join(GRID_DIR, f"5_bus_grid_{top}.json")
+    CYME_PATH = os.path.join(GRID_DIR, f"sce_5_bus_{top}.zsxst")
 
     # IEC
     result_iec = compare_pp_cyme_iec_sc(NET_PATH, CYME_PATH)
