@@ -561,8 +561,9 @@ def test_type_c_sgen_multi_column_v_ikss_raises():
         _current_source_current(net, ppci, np.array([0, 1]))
 
 
+@pytest.mark.parametrize("branch_results", (False, True), ids=("bus results", "branch results"))
 @pytest.mark.parametrize("inverse_y", (True, False), ids=("Inverse Y", "LU factorization"))
-def test_type_c_sgen_empty_general_fault_pass(inverse_y):
+def test_type_c_sgen_empty_general_fault_pass(inverse_y, branch_results):
     # Faulting an out-of-service bus with an in-service converter should return NaN, not raise.
     net_oos = pandapowerNet(name="type_c_oos_bus")
     b0, b1 = create_buses(net_oos, 2, vn_kv=20.0)
@@ -570,7 +571,15 @@ def test_type_c_sgen_empty_general_fault_pass(inverse_y):
     create_ext_grid(net_oos, b0, s_sc_max_mva=500.0, rx_max=0.1)
     create_sgen(net_oos, b0, p_mw=0.0, sn_mva=5.0, k=1.2, kappa=1.0)
     runpp(net_oos)
-    calc_sc(net_oos, bus=b1, fault="3ph", case="max", use_pre_fault_voltage=True, inverse_y=inverse_y)
+    calc_sc(
+        net_oos,
+        bus=b1,
+        fault="3ph",
+        case="max",
+        use_pre_fault_voltage=True,
+        inverse_y=inverse_y,
+        branch_results=branch_results,
+    )
     assert np.isnan(net_oos.res_bus_sc.at[b1, "ikss_ka"])
 
     # Faulting only a power-station unit generator bus leaves the general fault pass empty.
@@ -605,9 +614,23 @@ def test_type_c_sgen_empty_general_fault_pass(inverse_y):
     )
     create_sgen(net_psu, bhv, p_mw=0.0, sn_mva=10.0, k=1.2, kappa=1.0)
     runpp(net_psu)
-    calc_sc(net_psu, bus=blv, fault="3ph", case="max", use_pre_fault_voltage=True, inverse_y=inverse_y)
+    calc_sc(
+        net_psu,
+        bus=blv,
+        fault="3ph",
+        case="max",
+        use_pre_fault_voltage=True,
+        inverse_y=inverse_y,
+        branch_results=branch_results,
+    )
     assert np.isfinite(net_psu.res_bus_sc.at[blv, "ikss_ka"])
     assert net_psu.res_bus_sc.at[blv, "ikss_ka"] > 0.0
+    if branch_results:
+        # The empty general pass must not overwrite the power-station-unit pass branch results.
+        ikss_hv = net_psu.res_trafo_sc.at[t, "ikss_hv_ka"]
+        ikss_lv = net_psu.res_trafo_sc.at[t, "ikss_lv_ka"]
+        assert np.isfinite(ikss_hv) and ikss_hv > 0.0
+        assert np.isclose(ikss_lv, ikss_hv * 110.0 / 10.5, rtol=1e-6)
 
 
 if __name__ == "__main__":
