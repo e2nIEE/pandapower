@@ -181,13 +181,25 @@ if __name__ == "__main__":
         save_path = fr"C:\Users\lriedl\Documents\1_Projekte\SCE\result_tables\sc_iec_results_5bus_{top}.xlsx"
         save_path_ff = fr"C:\Users\lriedl\Documents\1_Projekte\SCE\result_tables\sc_ff_results_5bus_{top}.xlsx"
 
-        split_vector_groups = True
+        split_vector_groups = False
 
         result_iec = get_result_tables_iec(pp_path, cyme_path, save=True, save_name=save_path,
                                            split_vector_groups=split_vector_groups)
         result_ff, result_ff_bus = get_result_tables_ff(pp_path, cyme_path, save=True, save_name=save_path_ff,
                                                         split_vector_groups=split_vector_groups)
 
+    ## 20 bus
+    cyme_path = os.path.join(GRID_DIR, f"sce_20_bus_trafo.zsxst")
+    pp_path = os.path.join(GRID_DIR, f"20_bus_grid_trafo.json")
+    save_path = fr"C:\Users\lriedl\Documents\1_Projekte\SCE\result_tables\sc_iec_results_20bus_trafo.xlsx"
+    save_path_ff = fr"C:\Users\lriedl\Documents\1_Projekte\SCE\result_tables\sc_ff_results_20bus_trafo.xlsx"
+
+    split_vector_groups = True
+
+    result_iec = get_result_tables_iec(pp_path, cyme_path, save=True, save_name=save_path,
+                                       split_vector_groups=split_vector_groups)
+    result_ff, result_ff_bus = get_result_tables_ff(pp_path, cyme_path, save=True, save_name=save_path_ff,
+                                                    split_vector_groups=split_vector_groups)
 
 ##
 

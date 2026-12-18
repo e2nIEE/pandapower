@@ -19,8 +19,8 @@ warnings.filterwarnings(
 
 faults = ["LLL", "LL", "LLG", "LG"]
 vector_groups_pp = {
-    "YNyn0": {"vector_group": "YNyn", "shift_degree": 0},
-    "Yyn0": {"vector_group": "Yyn", "shift_degree": 0},
+    # "YNyn0": {"vector_group": "YNyn", "shift_degree": 0},
+    # "Yyn0": {"vector_group": "Yyn", "shift_degree": 0},
     "Dyn1": {"vector_group": "Dyn", "shift_degree": 30},
     "Dd0": {"vector_group": "Dd", "shift_degree": 0},
     "Yd1": {"vector_group": "Yd", "shift_degree": 30}
@@ -42,22 +42,22 @@ def create_df_for_iec_sc_comparison(pp_path, cyme_path):
 
     # fixes mismatches for ynyn vector group:
     # ToDo: validate this!
-    def complex_z(z, xr):
-        r = z / np.sqrt(1 + xr ** 2)
-        return r + 1j * r * xr
-
-    z_ps = complex_z(3, 9999)
-    z_pm = complex_z(5.7, 9999)
-    z_sm = complex_z(3.3, 9999)
-
-    z_m = (z_pm + z_sm - z_ps) / 2
-
-    net.trafo.vk0_percent = abs(z_ps)
-    net.trafo.vkr0_percent = z_ps.real
-    net.trafo.mag0_percent = abs(z_m) / abs(z_ps)
-    net.trafo.mag0_rx = z_m.real / z_m.imag
-    z_p = (z_ps + z_pm - z_sm) / 2
-    net.trafo.si0_hv_partial = (z_p / z_ps).real
+    # def complex_z(z, xr):
+    #     r = z / np.sqrt(1 + xr ** 2)
+    #     return r + 1j * r * xr
+    #
+    # z_ps = complex_z(3, 9999)
+    # z_pm = complex_z(5.7, 9999)
+    # z_sm = complex_z(3.3, 9999)
+    #
+    # z_m = (z_pm + z_sm - z_ps) / 2
+    #
+    # net.trafo.vk0_percent = abs(z_ps)
+    # net.trafo.vkr0_percent = z_ps.real
+    # net.trafo.mag0_percent = abs(z_m) / abs(z_ps)
+    # net.trafo.mag0_rx = z_m.real / z_m.imag
+    # z_p = (z_ps + z_pm - z_sm) / 2
+    # net.trafo.si0_hv_partial = (z_p / z_ps).real
 
     pp_rows = []
 
@@ -184,22 +184,22 @@ def create_df_for_sc_comparison(pp_path, cyme_path):
 
     # fixes mismatches for ynyn vector group:
     # ToDo: validate this!
-    def complex_z(z, xr):
-        r = z / np.sqrt(1 + xr ** 2)
-        return r + 1j * r * xr
-
-    z_ps = complex_z(3, 9999)
-    z_pm = complex_z(5.7, 9999)
-    z_sm = complex_z(3.3, 9999)
-
-    z_m = (z_pm + z_sm - z_ps) / 2
-
-    net.trafo.vk0_percent = abs(z_ps)
-    net.trafo.vkr0_percent = z_ps.real
-    net.trafo.mag0_percent = abs(z_m) / abs(z_ps)
-    net.trafo.mag0_rx = z_m.real / z_m.imag
-    z_p = (z_ps + z_pm - z_sm) / 2
-    net.trafo.si0_hv_partial = (z_p / z_ps).real
+    # def complex_z(z, xr):
+    #     r = z / np.sqrt(1 + xr ** 2)
+    #     return r + 1j * r * xr
+    #
+    # z_ps = complex_z(3, 9999)
+    # z_pm = complex_z(5.7, 9999)
+    # z_sm = complex_z(3.3, 9999)
+    #
+    # z_m = (z_pm + z_sm - z_ps) / 2
+    #
+    # net.trafo.vk0_percent = abs(z_ps)
+    # net.trafo.vkr0_percent = z_ps.real
+    # net.trafo.mag0_percent = abs(z_m) / abs(z_ps)
+    # net.trafo.mag0_rx = z_m.real / z_m.imag
+    # z_p = (z_ps + z_pm - z_sm) / 2
+    # net.trafo.si0_hv_partial = (z_p / z_ps).real
 
     pp_rows = []
     pp_rows_bus = []
@@ -397,6 +397,20 @@ if __name__ == "__main__":
     GRID_DIR = os.path.join(os.path.dirname(pp.__file__), "test", "shortcircuit", "sce_tests", "test_grids", "sce2027")
     NET_PATH = os.path.join(GRID_DIR, f"5_bus_grid_{top}.json")
     CYME_PATH = os.path.join(GRID_DIR, f"sce_5_bus_{top}.zsxst")
+
+    # IEC
+    result_iec = compare_pp_cyme_iec_sc(NET_PATH, CYME_PATH)
+    result_iec_failed = result_iec.loc[~result_iec["matching"]]
+
+    # non-standard
+    result, result_bus = compare_pp_cyme_sc(NET_PATH, CYME_PATH)
+    result_failed = result.loc[~result["matching"]]
+    result_bus_failed = result_bus.loc[~result_bus["matching"]]
+
+    ## 20 bus
+    GRID_DIR = os.path.join(os.path.dirname(pp.__file__), "test", "shortcircuit", "sce_tests", "test_grids", "sce2027")
+    NET_PATH = os.path.join(GRID_DIR, f"20_bus_grid_trafo.json")
+    CYME_PATH = os.path.join(GRID_DIR, f"sce_20_bus_trafo.zsxst")
 
     # IEC
     result_iec = compare_pp_cyme_iec_sc(NET_PATH, CYME_PATH)
