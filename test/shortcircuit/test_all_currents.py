@@ -2432,3 +2432,16 @@ def test_xward():
 
 if __name__ == "__main__":
     pytest.main([__file__, "-xs"])
+
+
+@pytest.mark.parametrize("fault", ["3ph", "2ph", "1ph"])
+@pytest.mark.parametrize("return_all_currents", [False, True])
+def test_branch_results_with_only_out_of_service_fault_bus(fault, return_all_currents):
+    # No requested fault bus is in service: the branch results must still be created (zero currents)
+    # instead of failing on an empty fault axis or on missing branch matrices.
+    net = three_bus_example()
+    net.bus.loc[2, "in_service"] = False
+    calc_sc(net, fault=fault, case="max", bus=[2], branch_results=True, return_all_currents=return_all_currents)
+    assert np.isnan(net.res_bus_sc.at[2, "ikss_ka"])
+    ikss = net.res_line_sc["ikss_ka"].to_numpy(dtype=float)
+    assert len(ikss) > 0 and np.all(np.nan_to_num(ikss) == 0.0)

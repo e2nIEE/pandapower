@@ -277,7 +277,7 @@ def _calc_branch_currents(net: pandapowerNet, ppci, bus_idx):
     n_sc_bus = np.shape(bus_idx)[0]
 
     case = net._options["case"]
-    minmax = np.nanmin if case == "min" else np.nanmax
+    minmax = _fault_axis_minmax(case)
 
     Yf = ppci["internal"]["Yf"]
     Yt = ppci["internal"]["Yt"]
@@ -377,11 +377,23 @@ def _calc_branch_currents(net: pandapowerNet, ppci, bus_idx):
         ppci["internal"]["br_res_ks_ppci_bus"] = bus_idx
 
 
+def _fault_axis_minmax(case):
+    """np.nanmin or np.nanmax for ``case``, returning NaN per row when there are no fault columns."""
+    reduce = np.nanmin if case == "min" else np.nanmax
+
+    def minmax(a, axis):
+        return np.full(a.shape[0], np.nan) if a.shape[axis] == 0 else reduce(a, axis=axis)
+
+    return minmax
+
+
 def nan_minmax(a, rows, argminmax):
     # because numpy won't sort complex values by magnitude :(
     rows_allnan = np.isnan(a[rows, :]).all(axis=1)
     aa = a[rows, :]
     minmax_a = np.zeros(a.shape[0], dtype=np.complex128)
+    if a.shape[1] == 0:
+        return minmax_a
     minmax_a[~rows_allnan] = aa[~rows_allnan, argminmax(np.abs(aa[~rows_allnan, :]), axis=1)]
     return minmax_a
 
@@ -391,7 +403,7 @@ def _calc_branch_currents_complex(net: pandapowerNet, ppci, bus_idx):
     n_sc_bus = np.shape(bus_idx)[0]
 
     case = net._options["case"]
-    minmax = np.nanmin if case == "min" else np.nanmax
+    minmax = _fault_axis_minmax(case)
     argminmax = np.nanargmin if case == "min" else np.nanargmax
 
     V_ikss = ppci["internal"]["V_ikss"]
@@ -460,8 +472,8 @@ def _calc_branch_currents_complex(net: pandapowerNet, ppci, bus_idx):
 
     rows_fb = np.arange(len(fb))
     rows_tb = np.arange(len(tb))
-    minmax_vkss_all_f = V_ikss[fb][rows_fb, argminmax(np.abs(V_ikss[fb]), axis=1)].flatten()
-    minmax_vkss_all_t = V_ikss[tb][rows_tb, argminmax(np.abs(V_ikss[tb]), axis=1)].flatten()
+    minmax_vkss_all_f = nan_minmax(V_ikss[fb], rows_fb, argminmax)
+    minmax_vkss_all_t = nan_minmax(V_ikss[tb], rows_tb, argminmax)
 
     ikss_all_f[abs(ikss_all_f) < 1e-10] = np.nan
     ikss_all_t[abs(ikss_all_t) < 1e-10] = np.nan
