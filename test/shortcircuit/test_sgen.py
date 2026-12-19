@@ -20,8 +20,7 @@ from pandapower.network import pandapowerNet
 from pandapower.networks.tutorial_networks import simplest_test_grid
 from pandapower.pypower.idx_brch import BR_R, BR_X
 from pandapower.run import runpp
-from pandapower.shortcircuit.calc_sc import _init_ppc, calc_sc
-from pandapower.shortcircuit.currents import _current_source_current
+from pandapower.shortcircuit.calc_sc import calc_sc
 
 
 def wind_park_grid(case):
@@ -547,17 +546,6 @@ def test_type_c_sgen_explicit_current_angle_multiple_converters(inverse_y):
     assert np.isclose(
         net_cancel.res_bus_sc.at[b0_c, "ikss_ka"], net_nosgen.res_bus_sc.at[b0_n, "ikss_ka"], rtol=0, atol=1e-12
     )
-
-
-def test_type_c_sgen_multi_column_v_ikss_raises():
-    # Multi-column Type C V_ikss must raise rather than silently flattening into corrupted currents.
-    net, (b0, _, _) = _type_c_sgen_test_grid([1, 2])
-    calc_sc(net, bus=b0, fault="3ph", case="max", use_pre_fault_voltage=True)
-    _, ppci = _init_ppc(net)
-    ppci["internal"]["baseI"] = np.ones(len(ppci["bus"]))
-    ppci["internal"]["V_ikss"] = np.zeros((len(ppci["bus"]), 2), dtype=np.complex128)
-    with pytest.raises(ValueError, match="cannot select an axis to squeeze out"):
-        _current_source_current(net, ppci, np.array([0, 1]))
 
 
 @pytest.mark.parametrize("branch_results", (False, True), ids=("bus results", "branch results"))

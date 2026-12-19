@@ -15,6 +15,8 @@ from pandapower.create import (
     create_sgen,
     create_shunt,
     create_switch,
+    create_transformer,
+    create_transformer3w,
     create_transformer_from_parameters,
     create_transformers_from_parameters,
     create_ward,
@@ -2430,18 +2432,27 @@ def test_xward():
     assert np.allclose(net.res_bus_sc.xk_ohm, xk_ohm, atol=1e-6, rtol=0)
 
 
+@pytest.mark.parametrize("fault", ["3ph", "2ph", "1ph"])
+@pytest.mark.parametrize("all_currents", [False, True])
+@pytest.mark.parametrize("ip_ith", [False, True])
+def test_branch_results_with_only_out_of_service_fault_bus(fault, all_currents, ip_ith):
+    net = three_bus_example()
+    b4, b5, b6, b7 = create_buses(net, 4, 20)
+    create_transformer(net, 1, b4, "25 MVA 110/20 kV")
+    create_transformer3w(net, 1, b5, b6, "63/25/38 MVA 110/20/10 kV")
+    zero_seq = {"vk0_percent": 12, "vkr0_percent": 0.4, "mag0_percent": 100, "mag0_rx": 0, "si0_hv_partial": 0.9}
+    zero_seq |= {f"{k}0_{w}_percent": v for k, v in (("vk", 12), ("vkr", 0.4)) for w in ("hv", "mv", "lv")}
+    net.trafo = net.trafo.assign(vector_group="YNyn", **zero_seq)
+    net.trafo3w = net.trafo3w.assign(vector_group="YNynd", **zero_seq)
+    create_switch(net, b4, b7, "b", z_ohm=0.1)
+    net.bus.loc[2, "in_service"] = False
+    calc_sc(net, fault=fault, bus=[2], branch_results=True, return_all_currents=all_currents, ip=ip_ith, ith=ip_ith)
+    assert np.isnan(net.res_bus_sc.at[2, "ikss_ka"])
+    cols = {"line": "ikss_ka", "trafo": "ikss_hv_ka", "trafo3w": "ikss_hv_ka", "switch": "ikss_ka"}
+    for table, column in cols.items():
+        ikss = net[f"res_{table}_sc"][column].to_numpy(dtype=float)
+        assert len(ikss) > 0 and np.all(np.nan_to_num(ikss) == 0.0), table
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-xs"])
-
-
-@pytest.mark.parametrize("fault", ["3ph", "2ph", "1ph"])
-@pytest.mark.parametrize("return_all_currents", [False, True])
-def test_branch_results_with_only_out_of_service_fault_bus(fault, return_all_currents):
-    # No requested fault bus is in service: the branch results must still be created (zero currents)
-    # instead of failing on an empty fault axis or on missing branch matrices.
-    net = three_bus_example()
-    net.bus.loc[2, "in_service"] = False
-    calc_sc(net, fault=fault, case="max", bus=[2], branch_results=True, return_all_currents=return_all_currents)
-    assert np.isnan(net.res_bus_sc.at[2, "ikss_ka"])
-    ikss = net.res_line_sc["ikss_ka"].to_numpy(dtype=float)
-    assert len(ikss) > 0 and np.all(np.nan_to_num(ikss) == 0.0)
