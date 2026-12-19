@@ -533,8 +533,8 @@ def _calc_branch_currents_complex(net: pandapowerNet, ppci, bus_idx):
         else:
             ip_all_f[np.abs(ip_all_f) < 1e-10] = np.nan
             ip_all_t[np.abs(ip_all_t) < 1e-10] = np.nan
-            ppci["branch"][:, IP_F] = _fault_axis_minmax("max")(np.abs(ip_all_f), axis=1) / baseI[fb]
-            ppci["branch"][:, IP_T] = _fault_axis_minmax("max")(np.abs(ip_all_t), axis=1) / baseI[tb]
+            ppci["branch"][:, IP_F] = np.nan_to_num(_fault_axis_minmax("max")(np.abs(ip_all_f), axis=1) / baseI[fb])
+            ppci["branch"][:, IP_T] = np.nan_to_num(_fault_axis_minmax("max")(np.abs(ip_all_t), axis=1) / baseI[tb])
 
     if net._options["ith"]:
         n = 1
@@ -548,8 +548,8 @@ def _calc_branch_currents_complex(net: pandapowerNet, ppci, bus_idx):
         else:
             ith_all_f[np.abs(ith_all_f) < 1e-10] = np.nan
             ith_all_t[np.abs(ith_all_t) < 1e-10] = np.nan
-            ppci["branch"][:, ITH_F] = _fault_axis_minmax("max")(np.abs(ith_all_f), axis=1) / baseI[fb]
-            ppci["branch"][:, ITH_T] = _fault_axis_minmax("max")(np.abs(ith_all_t), axis=1) / baseI[fb]
+            ppci["branch"][:, ITH_F] = np.nan_to_num(_fault_axis_minmax("max")(np.abs(ith_all_f), axis=1) / baseI[fb])
+            ppci["branch"][:, ITH_T] = np.nan_to_num(_fault_axis_minmax("max")(np.abs(ith_all_t), axis=1) / baseI[fb])
 
     # Update bus index for branch results
     if net._options["return_all_currents"]:

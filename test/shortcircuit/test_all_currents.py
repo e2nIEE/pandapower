@@ -2435,7 +2435,8 @@ def test_xward():
 @pytest.mark.parametrize("fault", ["3ph", "2ph", "1ph"])
 @pytest.mark.parametrize("all_currents", [False, True])
 @pytest.mark.parametrize("ip_ith", [False, True])
-def test_branch_results_with_only_out_of_service_fault_bus(fault, all_currents, ip_ith):
+@pytest.mark.parametrize("case", ["max", "min"])
+def test_branch_results_with_only_out_of_service_fault_bus(fault, all_currents, ip_ith, case):
     net = three_bus_example()
     b4, b5, b6, b7 = create_buses(net, 4, 20)
     create_transformer(net, 1, b4, "25 MVA 110/20 kV")
@@ -2446,12 +2447,15 @@ def test_branch_results_with_only_out_of_service_fault_bus(fault, all_currents, 
     net.trafo3w = net.trafo3w.assign(vector_group="YNynd", **zero_seq)
     create_switch(net, b4, b7, "b", z_ohm=0.1)
     net.bus.loc[2, "in_service"] = False
-    calc_sc(net, fault=fault, bus=[2], branch_results=True, return_all_currents=all_currents, ip=ip_ith, ith=ip_ith)
+    kw = {"branch_results": True, "return_all_currents": all_currents, "ip": ip_ith, "ith": ip_ith}
+    calc_sc(net, fault=fault, case=case, bus=[2], **kw)
     assert np.isnan(net.res_bus_sc.at[2, "ikss_ka"])
     cols = {"line": "ikss_ka", "trafo": "ikss_hv_ka", "trafo3w": "ikss_hv_ka", "switch": "ikss_ka"}
     for table, column in cols.items():
         ikss = net[f"res_{table}_sc"][column].to_numpy(dtype=float)
         assert len(ikss) > 0 and np.all(np.nan_to_num(ikss) == 0.0), table
+    if ip_ith:  # zero, not NaN: case="min" turns NaN into 1e10 kA when merging fault passes
+        assert np.all(net.res_line_sc[["ip_ka", "ith_ka"]].to_numpy() == 0.0)
 
 
 if __name__ == "__main__":

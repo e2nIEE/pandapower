@@ -424,7 +424,7 @@ def test_wind_power_station_unit():
     assert np.isclose(net.res_bus_sc.at[0, "xk_ohm"], z_block.imag, rtol=0, atol=1e-9)
 
 
-def _type_c_sgen_test_grid(sgen_buses, sgen_specs=None, bus_indices=None, sn_mva=17.0):
+def _type_c_sgen_test_grid(sgen_buses, sgen_sn=None, bus_indices=None, sn_mva=17.0):
     net = pandapowerNet(name="type_c_sgen_test_grid", sn_mva=sn_mva)
     b0, b1, b2 = create_buses(net, 3, vn_kv=20.0, index=bus_indices)
     create_ext_grid(net, b0, s_sc_max_mva=500.0, rx_max=0.1)
@@ -437,11 +437,8 @@ def _type_c_sgen_test_grid(sgen_buses, sgen_specs=None, bus_indices=None, sn_mva
     )
     create_load(net, b1, p_mw=15.0, q_mvar=5.0)
     create_load(net, b2, p_mw=5.0, q_mvar=2.0)
-    bus_map = {0: b0, 1: b1, 2: b2}
-    if sgen_specs is None:
-        sgen_specs = [{"sn_mva": 5.0, "k": 1.2, "kappa": 1.0} for _ in sgen_buses]
-    for bus_key, spec in zip(sgen_buses, sgen_specs, strict=True):
-        create_sgen(net, bus_map[bus_key], p_mw=0.0, **spec)
+    for bus_key, sn in zip(sgen_buses, sgen_sn or [5.0] * len(sgen_buses), strict=True):
+        create_sgen(net, (b0, b1, b2)[bus_key], p_mw=0.0, sn_mva=sn, k=1.2, kappa=1.0)
     runpp(net)
     return net, (b0, b1, b2)
 
@@ -495,13 +492,10 @@ def test_type_c_sgen_angle_pairing_and_same_bus_aggregation(inverse_y):
 
     # Multiple converters at the same bus must aggregate without shape mismatch
     # and match an equivalent single converter of combined sn_mva.
-    net_two, (b0_two, _, _) = _type_c_sgen_test_grid(
-        [1, 1],
-        [{"sn_mva": 2.0, "k": 1.2, "kappa": 1.0}, {"sn_mva": 3.0, "k": 1.2, "kappa": 1.0}],
-    )
+    net_two, (b0_two, _, _) = _type_c_sgen_test_grid([1, 1], [2.0, 3.0])
     sc(net_two, bus=b0_two)
 
-    net_one, (b0_one, _, _) = _type_c_sgen_test_grid([1], [{"sn_mva": 5.0, "k": 1.2, "kappa": 1.0}])
+    net_one, (b0_one, _, _) = _type_c_sgen_test_grid([1], [5.0])
     sc(net_one, bus=b0_one)
 
     assert np.isclose(
@@ -530,10 +524,7 @@ def test_type_c_sgen_explicit_current_angle_multiple_converters(inverse_y):
     assert np.isclose(net_12.res_bus_sc.at[b0_12, "ikss_ka"], ikss_expected, rtol=0, atol=1e-12)
 
     # Opposite angles of equal magnitude at the same bus cancel to zero converter contribution.
-    net_cancel, (b0_c, _, _) = _type_c_sgen_test_grid(
-        [1, 1],
-        [{"sn_mva": 5.0, "k": 1.2, "kappa": 1.0}, {"sn_mva": 5.0, "k": 1.2, "kappa": 1.0}],
-    )
+    net_cancel, (b0_c, _, _) = _type_c_sgen_test_grid([1, 1], [5.0, 5.0])
     net_cancel.sgen["current_angle_degree"] = [-90.0, 90.0]
     sc(net_cancel, bus=b0_c)
 
@@ -595,12 +586,10 @@ def test_type_c_sgen_empty_general_fault_pass(inverse_y, branch_results):
     create_sgen(net_psu, bhv, p_mw=0.0, sn_mva=10.0, k=1.2, kappa=1.0)
     runpp(net_psu)
     sc(net_psu, bus=blv, branch_results=branch_results)
-    assert np.isfinite(net_psu.res_bus_sc.at[blv, "ikss_ka"])
     assert net_psu.res_bus_sc.at[blv, "ikss_ka"] > 0.0
     if branch_results:
         # The empty general pass must not overwrite the power-station-unit pass branch results.
-        ikss_hv = net_psu.res_trafo_sc.at[t, "ikss_hv_ka"]
-        ikss_lv = net_psu.res_trafo_sc.at[t, "ikss_lv_ka"]
+        ikss_hv, ikss_lv = net_psu.res_trafo_sc.loc[t, ["ikss_hv_ka", "ikss_lv_ka"]]
         assert np.isfinite(ikss_hv) and ikss_hv > 0.0
         assert np.isclose(ikss_lv, ikss_hv * 110.0 / 10.5, rtol=1e-6)
 
