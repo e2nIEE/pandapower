@@ -203,6 +203,8 @@ def _current_source_current(net: pandapowerNet, ppci, bus_idx):
             "Max. short-circuit current in p.u. must be specified in net.sgen.kappa for the "
             "short-circuit calculation with superposition method"
         )
+    if len(bus_idx) == 0:
+        return
 
     if type_c:
         # voltage difference between pre-fault condition and the voltage from the calculation with
@@ -216,11 +218,9 @@ def _current_source_current(net: pandapowerNet, ppci, bus_idx):
             sgen.k.values.reshape(-1, 1) * i_sgen_n_pu * delta_V,
             i_sgen_n_pu * sgen.kappa.values.reshape(-1, 1),
         )
-        i_sgen_pu = np.abs(i_sgen_pu)
-        extra_angle = ppci["bus"][sgen_buses_ppc, VA]
+        i_sgen_pu = np.abs(i_sgen_pu).squeeze(axis=1)
     else:
         i_sgen_pu = sgen.sn_mva.values / net.sn_mva * sgen.k.values
-        extra_angle = 0
 
     if sgen_angle is not None and fault == "3ph":
         i_sgen_pu = i_sgen_pu * np.exp(sgen_angle * 1j)
@@ -229,6 +229,7 @@ def _current_source_current(net: pandapowerNet, ppci, bus_idx):
 
     buses, ikcv_pu, _ = _sum_by_group(sgen_buses_ppc, i_sgen_pu, i_sgen_pu)
     ikcv_pu = ikcv_pu.flatten()
+    extra_angle = ppci["bus"][buses, VA] if type_c else 0
     ppci["bus"][buses, [IKCV]] = ikcv_pu if sgen_angle is None else np.abs(ikcv_pu)
     if sgen_angle is not None and fault == "3ph":
         ppci["bus"][buses, PHI_IKCV_DEGREE] = np.angle(ikcv_pu, deg=True)
@@ -276,7 +277,7 @@ def _calc_branch_currents(net: pandapowerNet, ppci, bus_idx):
     n_sc_bus = np.shape(bus_idx)[0]
 
     case = net._options["case"]
-    minmax = np.nanmin if case == "min" else np.nanmax
+    minmax = _fault_axis_minmax(case)
 
     Yf = ppci["internal"]["Yf"]
     Yt = ppci["internal"]["Yt"]
@@ -376,11 +377,23 @@ def _calc_branch_currents(net: pandapowerNet, ppci, bus_idx):
         ppci["internal"]["br_res_ks_ppci_bus"] = bus_idx
 
 
+def _fault_axis_minmax(case):
+    """np.nanmin or np.nanmax for ``case``, returning NaN per row when there are no fault columns."""
+    reduce = np.nanmin if case == "min" else np.nanmax
+
+    def minmax(a, axis):
+        return np.full(a.shape[0], np.nan) if a.shape[axis] == 0 else reduce(a, axis=axis)
+
+    return minmax
+
+
 def nan_minmax(a, rows, argminmax):
     # because numpy won't sort complex values by magnitude :(
     rows_allnan = np.isnan(a[rows, :]).all(axis=1)
     aa = a[rows, :]
     minmax_a = np.zeros(a.shape[0], dtype=np.complex128)
+    if a.shape[1] == 0:
+        return minmax_a
     minmax_a[~rows_allnan] = aa[~rows_allnan, argminmax(np.abs(aa[~rows_allnan, :]), axis=1)]
     return minmax_a
 
@@ -390,7 +403,7 @@ def _calc_branch_currents_complex(net: pandapowerNet, ppci, bus_idx):
     n_sc_bus = np.shape(bus_idx)[0]
 
     case = net._options["case"]
-    minmax = np.nanmin if case == "min" else np.nanmax
+    minmax = _fault_axis_minmax(case)
     argminmax = np.nanargmin if case == "min" else np.nanargmax
 
     V_ikss = ppci["internal"]["V_ikss"]
@@ -459,8 +472,8 @@ def _calc_branch_currents_complex(net: pandapowerNet, ppci, bus_idx):
 
     rows_fb = np.arange(len(fb))
     rows_tb = np.arange(len(tb))
-    minmax_vkss_all_f = V_ikss[fb][rows_fb, argminmax(np.abs(V_ikss[fb]), axis=1)].flatten()
-    minmax_vkss_all_t = V_ikss[tb][rows_tb, argminmax(np.abs(V_ikss[tb]), axis=1)].flatten()
+    minmax_vkss_all_f = nan_minmax(V_ikss[fb], rows_fb, argminmax)
+    minmax_vkss_all_t = nan_minmax(V_ikss[tb], rows_tb, argminmax)
 
     ikss_all_f[abs(ikss_all_f) < 1e-10] = np.nan
     ikss_all_t[abs(ikss_all_t) < 1e-10] = np.nan
@@ -520,8 +533,8 @@ def _calc_branch_currents_complex(net: pandapowerNet, ppci, bus_idx):
         else:
             ip_all_f[np.abs(ip_all_f) < 1e-10] = np.nan
             ip_all_t[np.abs(ip_all_t) < 1e-10] = np.nan
-            ppci["branch"][:, IP_F] = np.nanmax(np.abs(ip_all_f), axis=1) / baseI[fb]
-            ppci["branch"][:, IP_T] = np.nanmax(np.abs(ip_all_t), axis=1) / baseI[tb]
+            ppci["branch"][:, IP_F] = _fault_axis_minmax("max")(np.abs(ip_all_f), axis=1) / baseI[fb]
+            ppci["branch"][:, IP_T] = _fault_axis_minmax("max")(np.abs(ip_all_t), axis=1) / baseI[tb]
 
     if net._options["ith"]:
         n = 1
@@ -535,8 +548,8 @@ def _calc_branch_currents_complex(net: pandapowerNet, ppci, bus_idx):
         else:
             ith_all_f[np.abs(ith_all_f) < 1e-10] = np.nan
             ith_all_t[np.abs(ith_all_t) < 1e-10] = np.nan
-            ppci["branch"][:, ITH_F] = np.nanmax(np.abs(ith_all_f), axis=1) / baseI[fb]
-            ppci["branch"][:, ITH_T] = np.nanmax(np.abs(ith_all_t), axis=1) / baseI[fb]
+            ppci["branch"][:, ITH_F] = _fault_axis_minmax("max")(np.abs(ith_all_f), axis=1) / baseI[fb]
+            ppci["branch"][:, ITH_T] = _fault_axis_minmax("max")(np.abs(ith_all_t), axis=1) / baseI[fb]
 
     # Update bus index for branch results
     if net._options["return_all_currents"]:
