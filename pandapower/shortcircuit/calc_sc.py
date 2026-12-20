@@ -221,10 +221,6 @@ def _calc_current(net: pandapowerNet, ppci_orig, bus):
 
         _calc_rx(net, this_ppci, this_ppci_bus)
         _calc_ikss(net, this_ppci, this_ppci_bus)
-        if len(this_ppci_bus) == 0 and ps_gen_ppci_bus:
-            # Only power station unit buses are faulted: skip the empty general pass, whose branch currents and
-            # copy-back would overwrite their results. With no fault bus at all it still runs to create every table.
-            continue
         _add_kappa_to_ppc(net, this_ppci)
         if net["_options"]["ip"]:
             _calc_ip(net, this_ppci)

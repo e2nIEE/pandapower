@@ -3,8 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
-- [FIXED] Pair Type C converter angles with the correct buses and combine injections elementwise in ``calc_sc``. Preserve power-station results across empty passes and populate branch tables for excluded faults. (#3369, #3416)
-- [FIXED] Automatic DTOC and IDTOC calibration raises ``ValueError`` before registering an ``OCRelay`` when no evaluated line fault or finite pickup is available (#3416).
+- [FIXED] Match Type C converter currents to their bus angles in ``calc_sc`` and apply explicit angles per converter before aggregation (#3416).
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
