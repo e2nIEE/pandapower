@@ -1536,6 +1536,9 @@ def _branches_with_oos_buses(net: pandapowerNet, ppc, dc: bool = False):
                 ppc_col_var = [BUS_TYPE, BUS_AREA, VM, ZONE, VMAX, VMIN]
                 ppc_col_val = np.array([PQ, 1, 1, 1, 2, 0], dtype=np.int64)
             new_ls_buses[:, ppc_col_var] = ppc_col_val
+            if not dc and ppc.get("sequence", 1) != 1:
+                # start with 1 pu only in the positive sequence
+                new_ls_buses[:, VM] = 0
             new_ls_buses[:, 0] = new_indices
             new_ls_buses[:, DC_BASE_KV if dc else BASE_KV] = get_values(
                 ppc[bus_table][:, DC_BASE_KV if dc else BASE_KV], ls_info[:, 1], bus_lookup
