@@ -106,6 +106,10 @@ eq profile
  - AsynchronousMachine
  - EnergySource
  - EnergySchedulingType
+ - PowerElectronicsConnection (not in CGMES 2.4.15)
+ - PhotoVoltaicUnit (not in CGMES 2.4.15)
+ - BatteryUnit (not in CGMES 2.4.15)
+ - PowerElectronicsWindUnit (not in CGMES 2.4.15)
  - StaticVarCompensator
  - PowerTransformer
  - PowerTransformerEnd
@@ -155,6 +159,7 @@ ssh profile
  - SynchronousMachine
  - AsynchronousMachine
  - EnergySource
+ - PowerElectronicsConnection (not in CGMES 2.4.15)
  - StaticVarCompensator
  - TapChangerControl
  - RatioTapChanger

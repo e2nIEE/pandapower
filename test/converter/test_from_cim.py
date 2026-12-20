@@ -1905,5 +1905,23 @@ def test_fullgrid_cgmes3_lines():
     assert net.line["in_service"].all()
 
 
+def test_fullgrid_cgmes3_power_electronics_connections():
+    folder_path = os.path.join(test_path, "test_files", "example_cim")
+    cgmes_files = [os.path.join(folder_path, "CGMES_v3.0_FullGrid-Merged_v3.0.2.zip")]
+
+    net = from_cim(file_list=cgmes_files, cgmes_version="3.0")
+
+    sgen = net.sgen[net.sgen["origin_class"] == "PowerElectronicsConnection"].set_index("origin_id")
+    assert sgen["type"].to_dict() == {
+        "_7eec4043-7805-4d8f-9ba3-d63bce88d9be": "PV",
+        "_56bd00d3-4877-4e76-8fdd-5768d82a919a": "WP",
+        "_2b6d5c08-b083-4b05-aec6-2f2c18ff32cb": "Battery",
+    }
+    assert sgen["bus"].isin(net.bus.index).all()
+    assert sgen["p_mw"].to_list() == pytest.approx([5.0, 5.0, 5.0], abs=0.000001)
+    assert sgen["q_mvar"].to_list() == pytest.approx([2.0, 2.0, 2.0], abs=0.000001)
+    assert sgen["in_service"].all()
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-xs"])
