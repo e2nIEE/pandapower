@@ -1,5 +1,6 @@
 import math
 import os
+import zipfile
 
 import numpy as np
 import pandas as pd
@@ -1921,6 +1922,23 @@ def test_fullgrid_cgmes3_power_electronics_connections():
     assert sgen["p_mw"].to_list() == pytest.approx([5.0, 5.0, 5.0], abs=0.000001)
     assert sgen["q_mvar"].to_list() == pytest.approx([2.0, 2.0, 2.0], abs=0.000001)
     assert sgen["in_service"].all()
+
+
+def test_cgmes3_power_electronics_connection_with_two_units(tmp_path):
+    source = os.path.join(test_path, "test_files", "example_cim", "CGMES_v3.0_FullGrid-Merged_v3.0.2.zip")
+    unit = (
+        '<cim:PowerElectronicsConnection.PowerElectronicsUnit rdf:resource="#_785ce880-036c-4044-bc5c-06d62507a0b9"/>'
+    )
+    target = tmp_path / "two_units.zip"
+    with zipfile.ZipFile(source) as zip_in, zipfile.ZipFile(target, "w") as zip_out:
+        for name in zip_in.namelist():
+            zip_out.writestr(name, zip_in.read(name).replace(unit.encode(), 2 * unit.encode()))
+
+    net = from_cim(file_list=[str(target)], cgmes_version="3.0")
+
+    sgen = net.sgen[net.sgen["origin_class"] == "PowerElectronicsConnection"]
+    assert sorted(sgen["type"]) == ["Battery", "PV", "WP"]
+    assert sgen["p_mw"].sum() == pytest.approx(15.0)
 
 
 if __name__ == "__main__":
