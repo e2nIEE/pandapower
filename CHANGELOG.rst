@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``runpp_3ph`` raises ``LoadflowNotConverged`` if the results are NaN, instead of setting ``net.converged = True`` (#3068)
 - [FIXED] NaN results of ``runpp_3ph`` if a line is connected to an out-of-service bus
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation

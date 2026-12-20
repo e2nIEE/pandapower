@@ -10,7 +10,7 @@ import os
 import numpy as np
 import pytest
 
-from pandapower.auxiliary import get_free_id
+from pandapower.auxiliary import LoadflowNotConverged, get_free_id
 from pandapower.create import (
     create_asymmetric_load,
     create_asymmetric_sgen,
@@ -31,7 +31,7 @@ from pandapower.create import (
 )
 from pandapower.file_io import from_json
 from pandapower.network import pandapowerNet
-from pandapower.networks import create_cigre_network_mv
+from pandapower.networks import create_cigre_network_mv, ieee_european_lv_asymmetric
 from pandapower.pf.runpp_3ph import runpp_3ph
 from pandapower.run import runpp
 from pandapower.std_types import add_zero_impedance_parameters, create_std_type
@@ -1236,6 +1236,17 @@ def test_gen_3ph_loadflow_non_continuous_index():
 
     assert net_idx.res_gen_3ph.index.tolist() == [5]
     assert np.allclose(net_idx.res_gen_3ph.loc[5].values, net.res_gen_3ph.loc[0].values)
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_3ph_nan_results_are_not_converged():
+    # overloaded feeder, see #3068
+    net = ieee_european_lv_asymmetric()
+    create_load(net, bus=100, p_mw=5.0, q_mvar=2.0)
+
+    with pytest.raises(LoadflowNotConverged):
+        runpp_3ph(net)
+    assert not net.converged
 
 
 @pytest.mark.xfail
