@@ -2430,5 +2430,82 @@ def test_xward():
     assert np.allclose(net.res_bus_sc.xk_ohm, xk_ohm, atol=1e-6, rtol=0)
 
 
+def _type_c_sgen_fault(sgen_buses, inverse_y, *, sgen_sn=None, angles=None):
+    net = pandapowerNet(name="type_c_sgen_test_grid", sn_mva=17.0)
+    b0, b1, b2 = create_buses(net, 3, vn_kv=20.0, index=[10, 5, 20])
+    create_ext_grid(net, b0, s_sc_max_mva=500.0, rx_max=0.1)
+    create_lines(
+        net,
+        [b0, b1],
+        [b1, b2],
+        [10.0, 10.0],
+        line_params={"r_ohm_per_km": 0.1, "x_ohm_per_km": 0.4, "c_nf_per_km": 0.0, "max_i_ka": 1.0},
+    )
+    create_load(net, b1, p_mw=15.0, q_mvar=5.0)
+    create_load(net, b2, p_mw=5.0, q_mvar=2.0)
+    for bus_key, sn in zip(sgen_buses, sgen_sn or [5.0] * len(sgen_buses), strict=True):
+        create_sgen(net, (b0, b1, b2)[bus_key], p_mw=0.0, sn_mva=sn, k=1.2, kappa=1.0)
+    runpp(net)
+    if angles is not None:
+        net.sgen["current_angle_degree"] = angles
+    calc_sc(net, bus=b0, use_pre_fault_voltage=True, inverse_y=inverse_y, branch_results=True)
+    return net, (b0, b1, b2), net.res_bus_sc.at[b0, "ikss_ka"]
+
+
+def _expected_type_c_ikss_ka(net, bus_ids, sgen_angles_deg=None):
+    # Analytical 3-bus IEC 60909 Type C nodal reference built directly from circuit parameters.
+    vn_kv, sn_mva = 20.0, net.sn_mva
+    base_z = vn_kv**2 / sn_mva
+    base_i = vn_kv * np.sqrt(3) / sn_mva
+    z_ext = (0.1 + 1j) / np.sqrt(1 + 0.1**2) * (1.1 * vn_kv**2 / 500.0) / base_z
+    y_line = base_z / (1.0 + 4.0j)
+    vm = net.res_bus.loc[list(bus_ids), "vm_pu"].to_numpy()
+    va = np.deg2rad(net.res_bus.loc[list(bus_ids), "va_degree"].to_numpy())
+    v0 = vm * np.exp(1j * va)
+    y_load = np.array([0.0, (15.0 - 5.0j) / sn_mva / vm[1] ** 2, (5.0 - 2.0j) / sn_mva / vm[2] ** 2])
+    ybus = np.array(
+        [[1.0 / z_ext + y_line, -y_line, 0.0], [-y_line, 2.0 * y_line, -y_line], [0.0, -y_line, y_line]],
+        dtype=np.complex128,
+    ) + np.diag(y_load)
+    zbus = np.linalg.inv(ybus)
+    ikss1_pu = v0[0] / zbus[0, 0]
+    v_rot = v0 - ikss1_pu * zbus[:, 0]
+    i_inj = np.zeros(3, dtype=np.complex128)
+    for idx in (1, 2):
+        dv = vm[idx] - abs(v_rot[idx])
+        mag = min(1.2 * dv, 1.0) * (5.0 / sn_mva)
+        ang = -np.angle(zbus[idx, idx]) + va[idx] if sgen_angles_deg is None else np.deg2rad(sgen_angles_deg[idx])
+        i_inj[idx] = mag * np.exp(1j * ang)
+    return (abs(ikss1_pu) + abs((zbus[0, :] @ i_inj) / zbus[0, 0])) / base_i
+
+
+@pytest.mark.parametrize("inverse_y", (True, False), ids=("Inverse Y", "LU factorization"))
+@pytest.mark.parametrize("angles", [None, [-80.0, -70.0]], ids=["automatic", "explicit"])
+def test_type_c_sgen_angle_pairing(inverse_y, angles):
+    # Reversing the converter rows must preserve the current on each bus and line.
+    net, buses, current = _type_c_sgen_fault([1, 2], inverse_y, angles=angles)
+    other, _, reversed_current = _type_c_sgen_fault([2, 1], inverse_y, angles=None if angles is None else angles[::-1])
+    assert np.isclose(current, reversed_current, rtol=0, atol=1e-12)
+    assert np.allclose(net.res_line_sc.ikss_ka, other.res_line_sc.ikss_ka, rtol=0, atol=1e-12)
+
+    by_bus = None if angles is None else {1: angles[0], 2: angles[1]}
+    expected = _expected_type_c_ikss_ka(net, buses, sgen_angles_deg=by_bus)
+    assert np.isclose(current, expected, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("inverse_y", (True, False), ids=("Inverse Y", "LU factorization"))
+def test_type_c_sgen_same_bus_aggregation(inverse_y):
+    _, _, pair = _type_c_sgen_fault([1, 1], inverse_y, sgen_sn=[2.0, 3.0])
+    _, _, single = _type_c_sgen_fault([1], inverse_y, sgen_sn=[5.0])
+    assert np.isclose(pair, single, rtol=0, atol=1e-12)
+
+    # Equal injections with opposite explicit angles cancel.
+    _, _, cancelled = _type_c_sgen_fault([1, 1], inverse_y, angles=[-90.0, 90.0])
+    _, _, active = _type_c_sgen_fault([1, 2], inverse_y, angles=[-80.0, -70.0])
+    _, _, no_converters = _type_c_sgen_fault([], inverse_y)
+    assert not np.isclose(active, no_converters, rtol=0, atol=1e-4)
+    assert np.isclose(cancelled, no_converters, rtol=0, atol=1e-12)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-xs"])
