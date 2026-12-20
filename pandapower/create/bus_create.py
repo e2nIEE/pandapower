@@ -6,7 +6,6 @@ __all__ = ["create_buses", "create_buses_dc"]
 import logging
 from collections.abc import Iterable
 
-import numpy as np
 import numpy.typing as npt
 import pandas as pd
 from numpy import nan
@@ -235,7 +234,7 @@ def create_buses(
         The IDs of the created elements
     """
     index = _get_multiple_index_with_check(net, "bus", index, nr_buses)
-    if np.isscalar(index):
+    if pd.api.types.is_scalar(index):
         index = [index]
     if not isinstance(index, list):
         index = index.tolist()

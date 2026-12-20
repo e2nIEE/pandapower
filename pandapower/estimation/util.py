@@ -87,7 +87,7 @@ def _get_bus_ppc_mapping(net: pandapowerNet, bus_to_be_fused):
     if bus_to_be_fused is not None:
         bus_ppci.loc[bus_to_be_fused, "bus_to_be_fused"] = True
         bus_cluster_to_be_fused_mask = bus_ppci.groupby("bus_ppci")["bus_to_be_fused"].any()
-        bus_ppci.loc[bus_cluster_to_be_fused_mask[ppc_bus_idx].values, "bus_to_be_fused"] = True
+        bus_ppci.loc[bus_cluster_to_be_fused_mask[ppc_bus_idx].to_numpy(dtype=bool), "bus_to_be_fused"] = True
     return bus_ppci
 
 
