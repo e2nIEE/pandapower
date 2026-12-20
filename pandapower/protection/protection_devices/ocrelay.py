@@ -56,6 +56,16 @@ def _make_hashable(obj):
     return obj
 
 
+def _instantaneous_pickup(net_sc, bus_idx, line_idx, safety_factor):
+    # An excluded fault can leave result tables without a usable current.
+    if line_idx is None or not np.isfinite(net_sc.res_bus_sc.at[bus_idx, "ikss_ka"]):
+        raise ValueError("Cannot determine instantaneous pickup without an evaluated line fault")
+    pickup = float(net_sc.res_line_sc.at[line_idx, "ikss_ka"]) * safety_factor
+    if not np.isfinite(pickup):
+        raise ValueError("Cannot determine instantaneous pickup without a finite line current")
+    return pickup
+
+
 class OCRelay(ProtectionDevice):
     """
     OC Relay used in circuit protection
@@ -93,8 +103,9 @@ class OCRelay(ProtectionDevice):
         sc_fraction: Maximum possible extent to which the short circuit can be created on the line
         curve_type: specify the type of curve used in IDMT and IDTOC.
 
-    Keyword Args:
-
+    Raises:
+        ValueError: Automatic DTOC and IDTOC pickup requires an evaluated line fault
+            and a finite pickup current. A failed calibration leaves no relay registered.
     """
 
     def __init__(
@@ -116,7 +127,6 @@ class OCRelay(ProtectionDevice):
         ] = "standard_inverse",
         **kwargs,
     ):
-        super().__init__(net, in_service=in_service, overwrite=overwrite, **kwargs)
         self.switch_index = switch_index
         self.oc_relay_type = oc_relay_type
         self.time_settings = time_settings
@@ -140,6 +150,8 @@ class OCRelay(ProtectionDevice):
         self.t_grade = None
         self.tms = None
         self.create_protection_function(net=net)
+        # Register only after calibration succeeds.
+        super().__init__(net, in_service=in_service, overwrite=overwrite, **kwargs)
 
     def create_protection_function(self, net):
         # this function is called when the OCRelay is instantiated to determine the parameters for the
@@ -161,8 +173,8 @@ class OCRelay(ProtectionDevice):
 
         if self.oc_relay_type == "DTOC":
             if self.pickup_current_manual is None:
-                self.I_g = float(net_sc.line.max_i_ka.iloc[line_idx]) * self.overload_factor * self.ct_current_factor
-                self.I_gg = float(net_sc.res_line_sc.ikss_ka.iloc[line_idx]) * self.safety_factor
+                self.I_gg = _instantaneous_pickup(net_sc, bus_idx, line_idx, self.safety_factor)
+                self.I_g = float(net_sc.line.at[line_idx, "max_i_ka"]) * self.overload_factor * self.ct_current_factor
             else:
                 self.I_g = float(self.pickup_current_manual.I_g.iloc[self.switch_index])
                 self.I_gg = float(self.pickup_current_manual.I_g.iloc[self.switch_index])
@@ -182,9 +194,9 @@ class OCRelay(ProtectionDevice):
 
         if self.oc_relay_type == "IDTOC":
             if self.pickup_current_manual is None:
-                self.I_g = float(net_sc.line.max_i_ka.iloc[line_idx]) * self.overload_factor * self.ct_current_factor
-                self.I_gg = float(net_sc.res_line_sc.ikss_ka.iloc[line_idx]) * self.safety_factor
-                self.I_s = float(net_sc.line.max_i_ka.iloc[line_idx]) * self.inverse_overload_factor
+                self.I_gg = _instantaneous_pickup(net_sc, bus_idx, line_idx, self.safety_factor)
+                self.I_g = float(net_sc.line.at[line_idx, "max_i_ka"]) * self.overload_factor * self.ct_current_factor
+                self.I_s = float(net_sc.line.at[line_idx, "max_i_ka"]) * self.inverse_overload_factor
             else:
                 self.I_g = float(self.pickup_current_manual.I_g.iloc[self.switch_index])
                 self.I_gg = float(self.pickup_current_manual.I_g.iloc[self.switch_index])

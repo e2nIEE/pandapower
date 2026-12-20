@@ -2,6 +2,8 @@
 # and Energy System Technology (IEE), Kassel. All rights reserved.
 
 
+from functools import partial
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -23,9 +25,12 @@ from pandapower.create import (
     create_xward,
 )
 from pandapower.network import pandapowerNet
+from pandapower.protection.protection_devices.ocrelay import OCRelay
 from pandapower.results import BRANCH_RESULTS_KEYS
 from pandapower.run import runpp
 from pandapower.shortcircuit.calc_sc import calc_sc
+from test.protection.test_oc_relay import oc_relay_net
+from test.shortcircuit.test_iec60909_4 import iec_60909_4_small_gen_only
 
 
 def three_bus_example():
@@ -2456,6 +2461,149 @@ def test_branch_results_with_only_out_of_service_fault_bus(fault, all_currents, 
         assert len(ikss) > 0 and np.all(np.nan_to_num(ikss) == 0.0), table
     if ip_ith:  # zero, not NaN: case="min" turns NaN into 1e10 kA when merging fault passes
         assert np.all(net.res_line_sc[["ip_ka", "ith_ka"]].to_numpy() == 0.0)
+
+
+def _type_c_sgen_fault(sgen_buses, inverse_y, *, sgen_sn=None, angles=None):
+    net = pandapowerNet(name="type_c_sgen_test_grid", sn_mva=17.0)
+    b0, b1, b2 = create_buses(net, 3, vn_kv=20.0, index=[10, 5, 20])
+    create_ext_grid(net, b0, s_sc_max_mva=500.0, rx_max=0.1)
+    create_lines(
+        net,
+        [b0, b1],
+        [b1, b2],
+        [10.0, 10.0],
+        line_params={"r_ohm_per_km": 0.1, "x_ohm_per_km": 0.4, "c_nf_per_km": 0.0, "max_i_ka": 1.0},
+    )
+    create_load(net, b1, p_mw=15.0, q_mvar=5.0)
+    create_load(net, b2, p_mw=5.0, q_mvar=2.0)
+    for bus_key, sn in zip(sgen_buses, sgen_sn or [5.0] * len(sgen_buses), strict=True):
+        create_sgen(net, (b0, b1, b2)[bus_key], p_mw=0.0, sn_mva=sn, k=1.2, kappa=1.0)
+    runpp(net)
+    if angles is not None:
+        net.sgen["current_angle_degree"] = angles
+    calc_sc(net, bus=b0, use_pre_fault_voltage=True, inverse_y=inverse_y, branch_results=True)
+    return net, (b0, b1, b2), net.res_bus_sc.at[b0, "ikss_ka"]
+
+
+def _expected_type_c_ikss_ka(net, bus_ids, sgen_angles_deg=None):
+    # Analytical 3-bus IEC 60909 Type C nodal reference built directly from circuit parameters.
+    vn_kv, sn_mva = 20.0, net.sn_mva
+    base_z = vn_kv**2 / sn_mva
+    base_i = vn_kv * np.sqrt(3) / sn_mva
+    z_ext = (0.1 + 1j) / np.sqrt(1 + 0.1**2) * (1.1 * vn_kv**2 / 500.0) / base_z
+    y_line = base_z / (1.0 + 4.0j)
+    vm = net.res_bus.loc[list(bus_ids), "vm_pu"].to_numpy()
+    va = np.deg2rad(net.res_bus.loc[list(bus_ids), "va_degree"].to_numpy())
+    v0 = vm * np.exp(1j * va)
+    y_load = np.array([0.0, (15.0 - 5.0j) / sn_mva / vm[1] ** 2, (5.0 - 2.0j) / sn_mva / vm[2] ** 2])
+    ybus = np.array(
+        [[1.0 / z_ext + y_line, -y_line, 0.0], [-y_line, 2.0 * y_line, -y_line], [0.0, -y_line, y_line]],
+        dtype=np.complex128,
+    ) + np.diag(y_load)
+    zbus = np.linalg.inv(ybus)
+    ikss1_pu = v0[0] / zbus[0, 0]
+    v_rot = v0 - ikss1_pu * zbus[:, 0]
+    i_inj = np.zeros(3, dtype=np.complex128)
+    for idx in (1, 2):
+        dv = vm[idx] - abs(v_rot[idx])
+        mag = min(1.2 * dv, 1.0) * (5.0 / sn_mva)
+        ang = -np.angle(zbus[idx, idx]) + va[idx] if sgen_angles_deg is None else np.deg2rad(sgen_angles_deg[idx])
+        i_inj[idx] = mag * np.exp(1j * ang)
+    return (abs(ikss1_pu) + abs((zbus[0, :] @ i_inj) / zbus[0, 0])) / base_i
+
+
+@pytest.mark.parametrize("inverse_y", (True, False), ids=("Inverse Y", "LU factorization"))
+@pytest.mark.parametrize("angles", [None, [-80.0, -70.0]], ids=["automatic", "explicit"])
+def test_type_c_sgen_angle_pairing(inverse_y, angles):
+    # Reversing the converter rows must preserve the current on each bus and line.
+    net, buses, current = _type_c_sgen_fault([1, 2], inverse_y, angles=angles)
+    other, _, reversed_current = _type_c_sgen_fault([2, 1], inverse_y, angles=None if angles is None else angles[::-1])
+    assert np.isclose(current, reversed_current, rtol=0, atol=1e-12)
+    assert np.allclose(net.res_line_sc.ikss_ka, other.res_line_sc.ikss_ka, rtol=0, atol=1e-12)
+
+    by_bus = None if angles is None else {1: angles[0], 2: angles[1]}
+    expected = _expected_type_c_ikss_ka(net, buses, sgen_angles_deg=by_bus)
+    assert np.isclose(current, expected, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("inverse_y", (True, False), ids=("Inverse Y", "LU factorization"))
+def test_type_c_sgen_same_bus_aggregation(inverse_y):
+    _, _, pair = _type_c_sgen_fault([1, 1], inverse_y, sgen_sn=[2.0, 3.0])
+    _, _, single = _type_c_sgen_fault([1], inverse_y, sgen_sn=[5.0])
+    assert np.isclose(pair, single, rtol=0, atol=1e-12)
+
+    # Equal injections with opposite explicit angles cancel.
+    _, _, cancelled = _type_c_sgen_fault([1, 1], inverse_y, angles=[-90.0, 90.0])
+    _, _, active = _type_c_sgen_fault([1, 2], inverse_y, angles=[-80.0, -70.0])
+    _, _, no_converters = _type_c_sgen_fault([], inverse_y)
+    assert not np.isclose(active, no_converters, rtol=0, atol=1e-4)
+    assert np.isclose(cancelled, no_converters, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("branch_results", (False, True), ids=("bus results", "branch results"))
+@pytest.mark.parametrize("inverse_y", (True, False), ids=("Inverse Y", "LU factorization"))
+def test_type_c_sgen_empty_general_fault_pass(inverse_y, branch_results):
+    # Faulting an out-of-service bus with an in-service converter should return NaN, not raise.
+    sc = partial(calc_sc, fault="3ph", case="max", use_pre_fault_voltage=True, inverse_y=inverse_y)
+    net_oos = pandapowerNet(name="type_c_oos_bus")
+    b0, b1 = create_buses(net_oos, 2, vn_kv=20.0)
+    net_oos.bus.loc[b1, "in_service"] = False
+    create_ext_grid(net_oos, b0, s_sc_max_mva=500.0, rx_max=0.1)
+    create_sgen(net_oos, b0, p_mw=0.0, sn_mva=5.0, k=1.2, kappa=1.0)
+    runpp(net_oos)
+    sc(net_oos, bus=b1, branch_results=branch_results)
+    assert np.isnan(net_oos.res_bus_sc.at[b1, "ikss_ka"])
+
+    # Faulting only a power-station unit generator bus leaves the general fault pass empty.
+    net_psu = iec_60909_4_small_gen_only()
+    bhv, blv = net_psu.bus.index
+    net_psu.gen["slack"] = False
+    create_ext_grid(net_psu, bhv, s_sc_max_mva=2000.0, rx_max=0.1)
+    create_sgen(net_psu, bhv, p_mw=0.0, sn_mva=10.0, k=1.2, kappa=1.0)
+    runpp(net_psu)
+    sc(net_psu, bus=blv, branch_results=branch_results)
+    assert net_psu.res_bus_sc.at[blv, "ikss_ka"] > 0.0
+    if branch_results:
+        # The empty general pass must not overwrite the power-station-unit pass branch results.
+        ikss_hv, ikss_lv = net_psu.res_trafo_sc.loc[0, ["ikss_hv_ka", "ikss_lv_ka"]]
+        assert np.isfinite(ikss_hv) and ikss_hv > 0.0
+        assert np.isclose(ikss_lv, ikss_hv * 120.0 / 10.5, rtol=1e-6)
+
+
+@pytest.mark.parametrize("relay_type", ["DTOC", "IDTOC"])
+def test_oc_relay_excluded_fault(relay_type):
+    net = oc_relay_net()
+    net.switch.at[0, "closed"] = False  # Leave the protected line on an unsupplied island.
+    times = pd.DataFrame({"switch_id": [1], "t_gg": [0.07], "t_g": [0.5]}, index=[1])
+    if relay_type == "IDTOC":
+        times = [0.07, 0.5, 0.3, 1, 0.5]
+    with pytest.raises(ValueError, match="instantaneous pickup"):
+        OCRelay(net, switch_index=1, oc_relay_type=relay_type, time_settings=times)
+    assert len(net.get("protection", ())) == 0
+
+    net.switch.at[0, "closed"] = True
+    relay = OCRelay(net, switch_index=1, oc_relay_type=relay_type, time_settings=times)
+    assert np.isfinite(relay.I_gg) and relay.I_gg > 0
+
+
+@pytest.mark.parametrize("relay_type", ["DTOC", "IDTOC"])
+@pytest.mark.parametrize("et", ["t", "b"])
+def test_oc_relay_non_line_switch(et, relay_type, monkeypatch):
+    net = oc_relay_net()
+    bus = create_buses(net, 1, vn_kv=0.4 if et == "t" else 20.0)[0]
+    element = create_transformer(net, 0, bus, "0.4 MVA 20/0.4 kV") if et == "t" else 0
+    switch = create_switch(net, bus, element, et)
+    times = [0.07, 0.5, 0.3, 1, 0.5] if relay_type == "IDTOC" else [0.07, 0.5, 0.3]
+    with pytest.raises(ValueError, match="instantaneous pickup"):
+        OCRelay(net, switch, relay_type, times)
+    assert len(net.get("protection", ())) == 0
+
+    # Isolate manual pickup from line-specific time grading.
+    grading = pd.DataFrame({"t_g": [0.5], "t_gg": [0.07]}, index=[switch])
+    monkeypatch.setattr("pandapower.protection.protection_devices.ocrelay.time_grading", lambda *_: grading)
+    manual = pd.DataFrame({"I_g": 1.0, "I_gg": 2.0, "I_s": 0.5}, index=net.switch.index)
+    relay = OCRelay(net, switch, relay_type, times, pickup_current_manual=manual)
+    assert relay.I_g == 1.0 and len(net.protection) == 1
 
 
 if __name__ == "__main__":

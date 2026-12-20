@@ -187,10 +187,7 @@ def _current_source_current(net: pandapowerNet, ppci, bus_idx):
         return
     if any(pd.isnull(sgen.sn_mva)):
         raise ValueError("sn_mva needs to be specified for all sgens in net.sgen.sn_mva")
-    if "current_angle_degree" in sgen.columns:
-        sgen_angle = np.deg2rad(sgen.current_angle_degree.values)
-    else:
-        sgen_angle = None
+    sgen_angle = np.deg2rad(sgen.current_angle_degree.values) if "current_angle_degree" in sgen.columns else None
 
     baseI = ppci["internal"]["baseI"]
     sgen_buses = sgen.bus.values
