@@ -1,0 +1,6 @@
+[flake8]
+# added by ruff format
+extend-ignore = E203
+# pytest fixtures, same as for ruff
+per-file-ignores =
+    test/*: F811
