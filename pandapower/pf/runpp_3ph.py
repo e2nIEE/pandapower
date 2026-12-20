@@ -451,7 +451,8 @@ def runpp_3ph(
         v_abc_it = sequence_to_phase(v_012_it)
         count += 1
     et = perf_counter() - t0
-    success = count < max_iteration
+    # the loop also stops if the mismatch is NaN
+    success = count < max_iteration and bool(np.isfinite(v_012_it).all())
     for ppc in [ppci0, ppci1, ppci2]:
         ppc["et"] = et
         ppc["success"] = success

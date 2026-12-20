@@ -10,7 +10,7 @@ import os
 import numpy as np
 import pytest
 
-from pandapower.auxiliary import get_free_id
+from pandapower.auxiliary import LoadflowNotConverged, get_free_id
 from pandapower.create import (
     create_asymmetric_load,
     create_asymmetric_sgen,
@@ -31,7 +31,7 @@ from pandapower.create import (
 )
 from pandapower.file_io import from_json
 from pandapower.network import pandapowerNet
-from pandapower.networks import create_cigre_network_mv
+from pandapower.networks import create_cigre_network_mv, ieee_european_lv_asymmetric
 from pandapower.pf.runpp_3ph import runpp_3ph
 from pandapower.run import runpp
 from pandapower.std_types import add_zero_impedance_parameters, create_std_type
@@ -195,6 +195,24 @@ def test_2bus_network_singel_oos_bus(test_net):
     add_zero_impedance_parameters(test_net)
     runpp_3ph_with_consistency_checks(test_net)
     assert test_net["converged"]
+
+
+@pytest.mark.parametrize("init", ["auto", "flat", "dc"])
+def test_line_to_oos_bus_matches_open_line_switch(test_net, init):
+    # -o---o---x
+    b1 = create_bus(test_net, vn_kv=110)
+    l1 = create_line(test_net, from_bus=5, to_bus=b1, length_km=10.0, std_type="example_type")
+    add_zero_impedance_parameters(test_net)
+    net_switch = copy.deepcopy(test_net)
+    create_switch(net_switch, b1, l1, et="l", closed=False)
+    test_net.bus.loc[b1, "in_service"] = False
+
+    runpp_3ph_with_consistency_checks(test_net, init=init)
+    runpp_3ph_with_consistency_checks(net_switch, init=init)
+
+    assert np.allclose(test_net.res_bus_3ph.loc[[1, 5]], net_switch.res_bus_3ph.loc[[1, 5]], rtol=0, atol=1e-6)
+    line_currents = ["i_a_from_ka", "i_b_from_ka", "i_c_from_ka", "i_a_to_ka", "i_b_to_ka", "i_c_to_ka"]
+    assert np.allclose(test_net.res_line_3ph[line_currents], net_switch.res_line_3ph[line_currents], rtol=0, atol=1e-6)
 
 
 def test_out_serv_load(test_net):
@@ -1218,6 +1236,17 @@ def test_gen_3ph_loadflow_non_continuous_index():
 
     assert net_idx.res_gen_3ph.index.tolist() == [5]
     assert np.allclose(net_idx.res_gen_3ph.loc[5].values, net.res_gen_3ph.loc[0].values)
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_3ph_nan_results_are_not_converged():
+    # overloaded feeder, see #3068
+    net = ieee_european_lv_asymmetric()
+    create_load(net, bus=100, p_mw=5.0, q_mvar=2.0)
+
+    with pytest.raises(LoadflowNotConverged):
+        runpp_3ph(net)
+    assert not net.converged
 
 
 @pytest.mark.xfail
