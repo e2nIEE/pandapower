@@ -913,7 +913,9 @@ class CimParser:
                     # otherwise remove the namespace from the literals (e.g. col_new is unitMultiplier, then the
                     # value is like http://iec.ch/TC57/2013/CIM-schema-cim16#UnitMultiplier.M
                     if col_new[0].isupper():
-                        prf_content[element_type_c][col] = prf_content[element_type_c][col].str[1:]
+                        prf_content[element_type_c][col] = prf_content[element_type_c][col].map(
+                            lambda x: [ref[1:] for ref in x] if isinstance(x, list) else x[1:], na_action="ignore"
+                        )
                     elif prf_content[element_type_c][col].index.size > 0:
                         # get the namespace from the literal, Note: get the largest string because some values could
                         # be nan

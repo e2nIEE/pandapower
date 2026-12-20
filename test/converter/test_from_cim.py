@@ -1,5 +1,6 @@
 import math
 import os
+import zipfile
 
 import numpy as np
 import pandas as pd
@@ -1903,6 +1904,41 @@ def test_fullgrid_cgmes3_lines():
     assert len(net.line.index) == 11
     assert net.line["in_service"].notna().all()
     assert net.line["in_service"].all()
+
+
+def test_fullgrid_cgmes3_power_electronics_connections():
+    folder_path = os.path.join(test_path, "test_files", "example_cim")
+    cgmes_files = [os.path.join(folder_path, "CGMES_v3.0_FullGrid-Merged_v3.0.2.zip")]
+
+    net = from_cim(file_list=cgmes_files, cgmes_version="3.0")
+
+    sgen = net.sgen[net.sgen["origin_class"] == "PowerElectronicsConnection"].set_index("origin_id")
+    assert sgen["type"].to_dict() == {
+        "_7eec4043-7805-4d8f-9ba3-d63bce88d9be": "PV",
+        "_56bd00d3-4877-4e76-8fdd-5768d82a919a": "WP",
+        "_2b6d5c08-b083-4b05-aec6-2f2c18ff32cb": "Battery",
+    }
+    assert sgen["bus"].isin(net.bus.index).all()
+    assert sgen["p_mw"].to_list() == pytest.approx([5.0, 5.0, 5.0], abs=0.000001)
+    assert sgen["q_mvar"].to_list() == pytest.approx([2.0, 2.0, 2.0], abs=0.000001)
+    assert sgen["in_service"].all()
+
+
+def test_cgmes3_power_electronics_connection_with_two_units(tmp_path):
+    source = os.path.join(test_path, "test_files", "example_cim", "CGMES_v3.0_FullGrid-Merged_v3.0.2.zip")
+    unit = '<cim:PowerElectronicsConnection.PowerElectronicsUnit rdf:resource="#{}"/>'
+    pv = unit.format("_785ce880-036c-4044-bc5c-06d62507a0b9")
+    battery = unit.format("_6e34ae62-5d02-48ec-b9e9-151259ae1ca1")
+    target = tmp_path / "two_units.zip"
+    with zipfile.ZipFile(source) as zip_in, zipfile.ZipFile(target, "w") as zip_out:
+        for name in zip_in.namelist():
+            zip_out.writestr(name, zip_in.read(name).replace(pv.encode(), (pv + battery).encode()))
+
+    net = from_cim(file_list=[str(target)], cgmes_version="3.0")
+
+    sgen = net.sgen[net.sgen["origin_class"] == "PowerElectronicsConnection"]
+    assert sorted(sgen["type"]) == ["Battery", "PV", "WP"]
+    assert sgen["p_mw"].sum() == pytest.approx(15.0)
 
 
 if __name__ == "__main__":
