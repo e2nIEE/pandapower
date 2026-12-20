@@ -192,7 +192,7 @@ def _data_correction(data: dict[str, pd.DataFrame], html_str: str | None, max_i_
 
         # --- consolidate to one way of name capitalization
         for loc_name in [(None, "NE_name"), ("Substation_1", "Full_name"), ("Substation_2", "Full_name")]:
-            data[key].loc[:, loc_name] = (
+            data[key].loc[:, loc_name] = (  # type: ignore[index]
                 data[key].loc[:, loc_name].str.strip().apply(_multi_str_repl, repl=rename_locnames)
             )
     html_str = _multi_str_repl(html_str, rename_locnames)  # type: ignore[arg-type]
@@ -688,7 +688,7 @@ def _add_bus_geo(net: pandapowerNet, line_geo_data: pd.DataFrame) -> None:
                 "bus": is_dupl.index.get_level_values("bus").values,
             }
         )  # default is EIC_Code
-        take_from_name = ((is_dupl.EIC | is_missing.EIC) & (~is_dupl.name & ~is_missing.name)).values
+        take_from_name = ((is_dupl.EIC | is_missing.EIC) & (~is_dupl.name & ~is_missing.name)).to_numpy(dtype=bool)
         access_vals.loc[take_from_name, "col_name"] = "name"
         access_vals.loc[take_from_name, "identifier"] = line_excerpt.name.loc[take_from_name].values  # type: ignore[index]
         keep = (~(is_dupl | is_missing)).any(axis=1).values

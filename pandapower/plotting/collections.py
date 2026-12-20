@@ -880,7 +880,7 @@ def create_trafo3w_connection_collection(net: pandapowerNet, trafos=None, bus_ge
     tg = [x for c in [list(combinations(y, 2)) for y in zip(hv_geo, mv_geo, lv_geo)] for x in c]
 
     # 3 times infofunc for every trafo
-    info = [infofunc(x) if infofunc is not None else [] for tr in [(t, t, t) for t in trafos] for x in tr]
+    info: list = [infofunc(x) if infofunc is not None else [] for tr in [(t, t, t) for t in trafos] for x in tr]
 
     lc = LineCollection(tg, **kwargs)
     lc.info = info  # type: ignore[attr-defined]
