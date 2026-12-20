@@ -1926,13 +1926,13 @@ def test_fullgrid_cgmes3_power_electronics_connections():
 
 def test_cgmes3_power_electronics_connection_with_two_units(tmp_path):
     source = os.path.join(test_path, "test_files", "example_cim", "CGMES_v3.0_FullGrid-Merged_v3.0.2.zip")
-    unit = (
-        '<cim:PowerElectronicsConnection.PowerElectronicsUnit rdf:resource="#_785ce880-036c-4044-bc5c-06d62507a0b9"/>'
-    )
+    unit = '<cim:PowerElectronicsConnection.PowerElectronicsUnit rdf:resource="#{}"/>'
+    pv = unit.format("_785ce880-036c-4044-bc5c-06d62507a0b9")
+    battery = unit.format("_6e34ae62-5d02-48ec-b9e9-151259ae1ca1")
     target = tmp_path / "two_units.zip"
     with zipfile.ZipFile(source) as zip_in, zipfile.ZipFile(target, "w") as zip_out:
         for name in zip_in.namelist():
-            zip_out.writestr(name, zip_in.read(name).replace(unit.encode(), 2 * unit.encode()))
+            zip_out.writestr(name, zip_in.read(name).replace(pv.encode(), (pv + battery).encode()))
 
     net = from_cim(file_list=[str(target)], cgmes_version="3.0")
 
