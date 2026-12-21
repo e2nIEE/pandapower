@@ -220,7 +220,7 @@ def test_fullgrid_trafo(fullgrid_v3):
     assert math.isnan(element_0["tap2_step_percent"].item())
     assert math.isnan(element_0["tap2_step_degree"].item())
     assert math.isnan(element_0["tap2_pos"].item())
-    assert math.isnan(element_0["tap2_changer_type"].item())
+    assert pd.isna(element_0["tap2_changer_type"].item())
     assert pd.isna(element_0["tapchanger2_class"].item())
     assert pd.isna(element_0["tapchanger2_id"].item())
     # this transformer is an on-load tap changer in CGMES 3.0 (it was not in 2.4.15)
@@ -524,7 +524,7 @@ def test_fullgrid_shunt(fullgrid_v3):
     assert not element_0["step_dependency_table"].item()
     assert pd.isna(element_0["id_characteristic_table"].item())
     assert element_0["description"].item() == "shunt with 4 sections"
-    assert math.isnan(element_0["sVCControlMode"].item())
+    assert pd.isna(element_0["sVCControlMode"].item())
 
     # nonlinear shunt with a characteristic table and extreme p/q values
     element_1 = fullgrid_v3.shunt[fullgrid_v3.shunt["origin_id"] == "_867d778a-e83f-4a98-ab9b-60d00d411d73"]
@@ -541,7 +541,7 @@ def test_fullgrid_shunt(fullgrid_v3):
     assert element_1["step_dependency_table"].item()
     assert element_1["id_characteristic_table"].item() == 0
     assert element_1["description"].item() == "BE_SHUNT_1"
-    assert math.isnan(element_1["sVCControlMode"].item())
+    assert pd.isna(element_1["sVCControlMode"].item())
 
     # static var compensator, the only shunt with a NaN vn_kv
     element_2 = fullgrid_v3.shunt[fullgrid_v3.shunt["origin_id"] == "_e2bdd541-97c0-4781-b40d-713a7bbe2777"]
@@ -559,7 +559,7 @@ def test_fullgrid_shunt(fullgrid_v3):
     assert not element_2["step_dependency_table"].item()
     assert pd.isna(element_2["id_characteristic_table"].item())
     assert element_2["description"].item() == "SVC_1"
-    assert math.isnan(element_2["sVCControlMode"].item())
+    assert pd.isna(element_2["sVCControlMode"].item())
 
 
 def test_fullgrid_shunt_characteristic_table(fullgrid_v3_spline):
@@ -863,7 +863,7 @@ def test_fullgrid_gen(fullgrid_v3):
     assert math.isnan(element_2["pg_percent"].item())
     assert not element_2["reactive_capability_curve"].item()
     assert pd.isna(element_2["id_q_capability_characteristic"].item())
-    assert math.isnan(element_2["curve_style"].item())
+    assert pd.isna(element_2["curve_style"].item())
 
 
 def test_full_grid_q_capability_table(fullgrid_v3):
@@ -1147,9 +1147,9 @@ def test_fullgrid_bus(fullgrid_v3):
     assert element_1["origin_profile"].item() == "eq_bd"
     # TODO: converter gap for 3.0. boundary (eq_bd) bus vn_kv is NaN. Check if correct
     assert math.isnan(element_1["vn_kv"].item())
-    assert math.isnan(element_1["zone"].item())
-    assert math.isnan(element_1["Substation_id"].item())
-    assert math.isnan(element_1["description"].item())
+    assert pd.isna(element_1["zone"].item())
+    assert pd.isna(element_1["Substation_id"].item())
+    assert pd.isna(element_1["description"].item())
     assert element_1["cim_topnode"].item() == "_d282a4f2-fc06-4e2b-94d8-d5472ba7db8b"
 
     element_2 = fullgrid_v3.bus[fullgrid_v3.bus["origin_id"] == "_5cb80971-4471-4593-9462-84d6ec8fe185"]
