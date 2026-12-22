@@ -3,13 +3,14 @@
 
 import logging
 import warnings
+from collections import deque
 
 import numpy as np
 import pandas as pd
 
-from pandapower.auxiliary import _sum_by_group
+from pandapower.auxiliary import Tabc, _sum_by_group
 from pandapower.network import pandapowerNet
-from pandapower.pypower.idx_brch import TAP
+from pandapower.pypower.idx_brch import BR_STATUS, F_BUS, SHIFT, T_BUS, TAP
 from pandapower.pypower.idx_brch_sc import (
     IKSS_ANGLE_F,
     IKSS_ANGLE_T,
@@ -28,7 +29,7 @@ from pandapower.pypower.idx_brch_sc import (
     VKSS_MAGN_F,
     VKSS_MAGN_T,
 )
-from pandapower.pypower.idx_bus import BASE_KV, VA, VM
+from pandapower.pypower.idx_bus import BASE_KV, BUS_TYPE, PV, REF, VA, VM
 from pandapower.pypower.idx_bus_sc import (
     C_MAX,
     C_MIN,
@@ -233,6 +234,9 @@ def _current_source_current(net: pandapowerNet, ppci, bus_idx):
     if sgen_angle is not None and fault == "3ph":
         ppci["bus"][buses, PHI_IKCV_DEGREE] = np.angle(ikcv_pu, deg=True)
 
+    if fault == "1ph" and "bus_shift_deg" in ppci["internal"]:
+        ppci["bus"][buses, PHI_IKCV_DEGREE] = ppci["internal"]["bus_shift_deg"][buses]
+
     if net["_options"]["inverse_y"]:
         Zbus = ppci["internal"]["Zbus"]
         diagZ = np.diag(Zbus).copy()  # here diagZ is not writeable
@@ -251,7 +255,7 @@ def _current_source_current(net: pandapowerNet, ppci, bus_idx):
         i_kss_2 = ybus_fact(ppci["bus"][:, IKCV] * np.exp(np.deg2rad(ppci["bus"][:, PHI_IKCV_DEGREE]) * 1j)) / diagZ
 
     ppci["bus"][:, IKSS2] = np.abs(i_kss_2 / baseI)
-    ppci["bus"][:, PHI_IKSS2_DEGREE] = np.angle(i_kss_2, deg=True) if fault == "3ph" else 0
+    ppci["bus"][:, PHI_IKSS2_DEGREE] = np.angle(i_kss_2, deg=True) if fault in ("3ph", "1ph") else 0
     ppci["bus"][buses, IKCV] /= baseI[buses]
 
 
@@ -539,5 +543,164 @@ def _calc_branch_currents_complex(net: pandapowerNet, ppci, bus_idx):
             ppci["branch"][:, ITH_T] = np.nanmax(np.abs(ith_all_t), axis=1) / baseI[fb]
 
     # Update bus index for branch results
+    if net._options["return_all_currents"]:
+        ppci["internal"]["br_res_ks_ppci_bus"] = bus_idx
+
+
+def _calc_bus_shift_angles(ppci) -> np.ndarray:
+    """Compute per-bus no-load transformer phase shift angles (degrees) in ppci."""
+    n_bus = ppci["bus"].shape[0]
+    theta = np.zeros(n_bus, dtype=float)
+    branch = ppci["branch"]
+    active = branch[:, BR_STATUS].real != 0
+    shifts = branch[active, SHIFT].real
+    if not np.any(shifts != 0):
+        return theta
+
+    fb = branch[active, F_BUS].real.astype(np.int64)
+    tb = branch[active, T_BUS].real.astype(np.int64)
+    adj: list[list[tuple[int, float]]] = [[] for _ in range(n_bus)]
+    for f_b, t_b, s in zip(fb, tb, shifts):
+        adj[int(f_b)].append((int(t_b), -float(s)))
+        adj[int(t_b)].append((int(f_b), float(s)))
+
+    visited = np.zeros(n_bus, dtype=bool)
+    bus_types = ppci["bus"][:, BUS_TYPE].real
+    seeds = np.concatenate(
+        [
+            np.flatnonzero(bus_types == REF),
+            np.flatnonzero(bus_types == PV),
+            np.arange(n_bus),
+        ]
+    )
+    for root in seeds:
+        if visited[root]:
+            continue
+        visited[root] = True
+        queue = deque([int(root)])
+        while queue:
+            u = queue.popleft()
+            for v, delta in adj[u]:
+                if not visited[v]:
+                    visited[v] = True
+                    theta[v] = theta[u] + delta
+                    queue.append(v)
+    return theta
+
+
+def _solve_seq_bus_voltages(net: pandapowerNet, ppci_s, bus_idx, i_inj_pu: np.ndarray) -> np.ndarray:
+    """Solve Ybus @ V = I for bus injections -i_inj_pu at bus_idx."""
+    n_bus = ppci_s["bus"].shape[0]
+    n_sc_bus = len(bus_idx)
+    if net["_options"]["inverse_y"]:
+        return -ppci_s["internal"]["Zbus"][:, bus_idx] * i_inj_pu
+    ybus_fact = ppci_s["internal"]["ybus_fact"]
+    v_seq = np.zeros((n_bus, n_sc_bus), dtype=np.complex128)
+    for ix, b in enumerate(bus_idx):
+        rhs = np.zeros(n_bus, dtype=np.complex128)
+        rhs[b] = -i_inj_pu[ix]
+        v_seq[:, ix] = ybus_fact(rhs)
+    return v_seq
+
+
+def _solve_cs_bus_voltages(net: pandapowerNet, ppci, current: np.ndarray) -> np.ndarray:
+    """Solve Ybus @ V = I for multi-bus current-source injections (converted to p.u.)."""
+    baseI = ppci["internal"]["baseI"]
+    if net["_options"]["inverse_y"]:
+        return np.dot(ppci["internal"]["Zbus"], (current * baseI).T)
+    n_bus = ppci["bus"].shape[0]
+    n_sc_bus = current.shape[0]
+    ybus_fact = ppci["internal"]["ybus_fact"]
+    v_cs = np.zeros((n_bus, n_sc_bus), dtype=np.complex128)
+    for ix in range(n_sc_bus):
+        v_cs[:, ix] = ybus_fact(current[ix, :] * baseI)
+    return v_cs
+
+
+def _store_branch_current_result(net, ppci, val_f, val_t, fb, tb, baseI, minmax, name, col_f, col_t):
+    if net._options["return_all_currents"]:
+        ppci["internal"][f"branch_{name}_f"] = val_f / baseI[fb, None]
+        ppci["internal"][f"branch_{name}_t"] = val_t / baseI[tb, None]
+    else:
+        masked_f = np.where(val_f < 1e-10, np.nan, val_f)
+        masked_t = np.where(val_t < 1e-10, np.nan, val_t)
+        ppci["branch"][:, col_f] = np.nan_to_num(minmax(masked_f, axis=1) / baseI[fb])
+        ppci["branch"][:, col_t] = np.nan_to_num(minmax(masked_t, axis=1) / baseI[tb])
+
+
+def _calc_branch_currents_1ph(net: pandapowerNet, ppci, ppci_2, ppci_0, bus_idx):
+    """Calculate single-phase-to-ground branch currents from zero, positive, and negative sequence networks."""
+    n_sc_bus = np.shape(bus_idx)[0]
+    case = net._options["case"]
+    minmax = np.nanmin if case == "min" else np.nanmax
+
+    baseI = ppci["internal"]["baseI"]
+    fb = np.real(ppci["branch"][:, F_BUS]).astype(np.int64)
+    tb = np.real(ppci["branch"][:, T_BUS]).astype(np.int64)
+
+    bus_shift_deg = ppci["internal"].get("bus_shift_deg")
+    phase_factor = np.exp(1j * np.deg2rad(bus_shift_deg[bus_idx])) if bus_shift_deg is not None else 1.0
+    i_seq_pu = ppci["bus"][bus_idx, IKSS1] * baseI[bus_idx] / 3.0 * phase_factor
+
+    v_0 = _solve_seq_bus_voltages(net, ppci_0, bus_idx, i_seq_pu)
+    v_1 = _solve_seq_bus_voltages(net, ppci, bus_idx, i_seq_pu)
+    i_0_f = ppci_0["internal"]["Yf"].dot(v_0)
+    i_0_t = ppci_0["internal"]["Yt"].dot(v_0)
+    i_1_f = ppci["internal"]["Yf"].dot(v_1)
+    i_1_t = ppci["internal"]["Yt"].dot(v_1)
+    if ppci_2 is ppci:
+        i_2_f, i_2_t = i_1_f, i_1_t
+    else:
+        v_2 = _solve_seq_bus_voltages(net, ppci_2, bus_idx, i_seq_pu)
+        i_2_f = ppci_2["internal"]["Yf"].dot(v_2)
+        i_2_t = ppci_2["internal"]["Yt"].dot(v_2)
+
+    i_abc_vs_f = np.einsum("ij,jkl->ikl", Tabc, np.array([i_0_f, i_1_f, i_2_f]))
+    i_abc_vs_t = np.einsum("ij,jkl->ikl", Tabc, np.array([i_0_t, i_1_t, i_2_t]))
+
+    current_sources = any(~np.isnan(ppci["bus"][:, IKCV])) and np.any(ppci["bus"][:, IKCV] != 0)
+    if current_sources:
+        ikcv = ppci["bus"][:, IKCV] * np.exp(1j * np.deg2rad(ppci["bus"][:, PHI_IKCV_DEGREE]))
+        ikss2 = ppci["bus"][:, IKSS2] * np.exp(1j * np.deg2rad(ppci["bus"][:, PHI_IKSS2_DEGREE]))
+        current = np.tile(ikcv, (n_sc_bus, 1))
+        for ix, b in enumerate(bus_idx):
+            current[ix, b] -= ikss2[b]
+        v_cs = _solve_cs_bus_voltages(net, ppci, current)
+        i_1_cs_f = ppci["internal"]["Yf"].dot(v_cs)
+        i_1_cs_t = ppci["internal"]["Yt"].dot(v_cs)
+        i_abc_cs_f = Tabc[:, 1, None, None] * i_1_cs_f[None, :, :]
+        i_abc_cs_t = Tabc[:, 1, None, None] * i_1_cs_t[None, :, :]
+        i_abc_f = i_abc_vs_f + i_abc_cs_f
+        i_abc_t = i_abc_vs_t + i_abc_cs_t
+    else:
+        i_abc_f = i_abc_vs_f
+        i_abc_t = i_abc_vs_t
+
+    ikss_all_f = np.max(np.abs(i_abc_f), axis=0)
+    ikss_all_t = np.max(np.abs(i_abc_t), axis=0)
+    ikss_all_f[ikss_all_f < 1e-10] = 0.0
+    ikss_all_t[ikss_all_t < 1e-10] = 0.0
+
+    _store_branch_current_result(net, ppci, ikss_all_f, ikss_all_t, fb, tb, baseI, minmax, "ikss", IKSS_F, IKSS_T)
+
+    if net._options["ip"]:
+        kappa = ppci["bus"][:, KAPPA]
+        if current_sources:
+            ip_abc_f = np.sqrt(2) * (i_abc_vs_f * kappa[bus_idx] + i_abc_cs_f)
+            ip_abc_t = np.sqrt(2) * (i_abc_vs_t * kappa[bus_idx] + i_abc_cs_t)
+        else:
+            ip_abc_f = np.sqrt(2) * i_abc_vs_f * kappa[bus_idx]
+            ip_abc_t = np.sqrt(2) * i_abc_vs_t * kappa[bus_idx]
+        ip_all_f = np.max(np.abs(ip_abc_f), axis=0)
+        ip_all_t = np.max(np.abs(ip_abc_t), axis=0)
+        _store_branch_current_result(net, ppci, ip_all_f, ip_all_t, fb, tb, baseI, minmax, "ip", IP_F, IP_T)
+
+    if net._options["ith"]:
+        n = 1
+        m = ppci["bus"][bus_idx, M]
+        ith_all_f = ikss_all_f * np.sqrt(m + n)
+        ith_all_t = ikss_all_t * np.sqrt(m + n)
+        _store_branch_current_result(net, ppci, ith_all_f, ith_all_t, fb, tb, baseI, minmax, "ith", ITH_F, ITH_T)
+
     if net._options["return_all_currents"]:
         ppci["internal"]["br_res_ks_ppci_bus"] = bus_idx

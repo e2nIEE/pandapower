@@ -11,11 +11,14 @@ from scipy.sparse.linalg import factorized
 from pandapower.auxiliary import _add_auxiliary_elements, _add_ppc_options, _add_sc_options, _clean_up
 from pandapower.network import pandapowerNet
 from pandapower.pd2ppc_zero import _pd2ppc_zero
+from pandapower.pypower.idx_brch import SHIFT
 from pandapower.pypower.idx_brch_sc import K_ST
 from pandapower.results import _copy_results_ppci_to_ppc, init_results
 from pandapower.shortcircuit.currents import (
     _calc_branch_currents,
+    _calc_branch_currents_1ph,
     _calc_branch_currents_complex,
+    _calc_bus_shift_angles,
     _calc_ikss,
     _calc_ikss_1ph,
     _calc_ip,
@@ -151,7 +154,7 @@ def calc_sc(
     net["_options"] = {}
     _add_ppc_options(
         net,
-        calculate_voltage_angles=False,
+        calculate_voltage_angles=fault == "1ph" and branch_results,
         trafo_model=trafo_model,
         check_connectivity=check_connectivity,
         mode="sc",
@@ -271,23 +274,42 @@ def _calc_sc_1ph(net: pandapowerNet, bus):
         _calc_zbus(net, ppci_0)
     else:
         # Factorization Ybus once
-        ppci["internal"]["ybus_fact"] = factorized(ppci["internal"]["Ybus"])
-        ppci_0["internal"]["ybus_fact"] = factorized(ppci_0["internal"]["Ybus"])
+        ppci["internal"]["ybus_fact"] = factorized(ppci["internal"]["Ybus"].tocsc())
+        ppci_0["internal"]["ybus_fact"] = factorized(ppci_0["internal"]["Ybus"].tocsc())
 
     ppci_bus = _get_is_ppci_bus(net, bus)
     _calc_rx(net, ppci, ppci_bus)
     _add_kappa_to_ppc(net, ppci)
 
     _calc_rx(net, ppci_0, ppci_bus)
+    if net._options["branch_results"]:
+        ppci["internal"]["bus_shift_deg"] = _calc_bus_shift_angles(ppci)
     _calc_ikss_1ph(net, ppci, ppci_0, ppci_bus)
 
     if net._options["branch_results"]:
-        if net._options["fault"] == "3ph":
-            _calc_branch_currents_complex(net, ppci, ppci_bus)
-        else:
-            _calc_branch_currents(net, ppci, ppci_bus)
+        ppci_2 = _build_neg_seq_ppci(net, ppci)
+        _calc_branch_currents_1ph(net, ppci, ppci_2, ppci_0, ppci_bus)
 
     ppc_0 = _copy_results_ppci_to_ppc(ppci_0, ppc_0, "sc")
     ppc = _copy_results_ppci_to_ppc(ppci, ppc, "sc")
     _extract_results(net, ppc, ppc_0, bus=bus)
     _clean_up(net)
+
+
+def _build_neg_seq_ppci(net: pandapowerNet, ppci):
+    if not np.any(ppci["branch"][:, SHIFT].real != 0):
+        return ppci
+    branch_2 = ppci["branch"].copy()
+    branch_2[:, SHIFT] = -branch_2[:, SHIFT]
+    ppci_2 = {
+        "baseMVA": ppci["baseMVA"],
+        "bus": ppci["bus"],
+        "branch": branch_2,
+        "internal": {},
+    }
+    _calc_ybus(ppci_2)
+    if net["_options"]["inverse_y"]:
+        _calc_zbus(net, ppci_2)
+    else:
+        ppci_2["internal"]["ybus_fact"] = factorized(ppci_2["internal"]["Ybus"].tocsc())
+    return ppci_2
