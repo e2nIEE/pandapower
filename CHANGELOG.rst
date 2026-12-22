@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``calc_sc`` with ``fault="1ph"`` and ``branch_results=True`` now computes branch currents from all three sequence networks (zero, positive, and negative sequence) including transformer vector-group phase shifts, instead of scaling the positive-sequence branch current by three (#3382)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

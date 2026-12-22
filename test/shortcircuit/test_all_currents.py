@@ -409,7 +409,7 @@ def net_sgen_other_voltage_level():
     return net
 
 
-@pytest.mark.parametrize("fault, i_l0_fault_b2_ka", [("1ph", 0.24382), ("2ph", 0.19331)])
+@pytest.mark.parametrize("fault, i_l0_fault_b2_ka", [("1ph", 0.14196), ("2ph", 0.19331)])
 @pytest.mark.parametrize("inverse_y", (True, False), ids=("Inverse Y", "LU factorization"))
 def test_branch_currents_sgen_other_voltage_level(fault, i_l0_fault_b2_ka, inverse_y):
     # The sgen current source (20 kV) and the faulted bus 2 (0.4 kV) are at different voltage levels.
@@ -418,8 +418,11 @@ def test_branch_currents_sgen_other_voltage_level(fault, i_l0_fault_b2_ka, inver
     net = net_sgen_other_voltage_level()
     calc_sc(net, fault=fault, case="max", branch_results=True, return_all_currents=True, inverse_y=inverse_y)
 
-    # fault at bus 0: l0 only carries the sgen contribution
-    i_sgen = net.res_line_sc.ikss_ka.at[(0, 0)]
+    # sgen contribution at 20 kV (for 1ph at bus 0, l0 also carries c0 charging at the faulted from-end)
+    i_sgen = net.sgen.sn_mva.at[0] / (np.sqrt(3) * net.bus.vn_kv.at[1]) * net.sgen.k.at[0]
+    assert np.isclose(net.res_line_sc.ikss_to_ka.at[(0, 0)], i_sgen, atol=1e-5)
+    if fault == "2ph":
+        assert np.isclose(net.res_line_sc.ikss_ka.at[(0, 0)], i_sgen, atol=1e-5)
     # fault at bus 2: t0 carries the total fault current, l0 the part that is not supplied by the sgen
     i_t0_hv = net.res_trafo_sc.ikss_hv_ka.at[(0, 2)]
     assert np.isclose(net.res_line_sc.ikss_ka.at[(0, 2)], i_t0_hv - i_sgen, atol=1e-5)

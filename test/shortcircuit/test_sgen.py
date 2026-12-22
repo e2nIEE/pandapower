@@ -259,14 +259,16 @@ def test_max_1ph_branch_big_sgen():
 def test_min_1ph_branch_small_sgen():
     # This test just check coherence between branch ikss_ka results and bus ikss_ka results
 
-    # With generator
+    # With generator (set c0=0 so capacitive charging during upstream faults is not picked as case="min")
     net = three_bus_example()
+    net.line["c0_nf_per_km"] = 0.0
     calc_sc(net, case="min", fault="1ph", branch_results=True)
     i_bus_with_sgen = net.res_bus_sc.copy()
     i_line_with_gen = net.res_line_sc.copy()
 
     # Without generator
     net = three_bus_example()
+    net.line["c0_nf_per_km"] = 0.0
     net.sgen.in_service = False
     calc_sc(net, case="min", fault="1ph", branch_results=True)
     i_bus_without_sgen = net.res_bus_sc.copy()
@@ -284,14 +286,16 @@ def test_min_1ph_branch_small_sgen():
 def test_min_1ph_branch_big_sgen():
     # This test just check coherence between branch ikss_ka results and bus ikss_ka results
 
-    # With generator
+    # With generator (set c0=0 so capacitive charging during upstream faults is not picked as case="min")
     net = big_sgen_three_bus_example()
+    net.line["c0_nf_per_km"] = 0.0
     calc_sc(net, case="min", fault="1ph", branch_results=True)
     i_bus_with_sgen = net.res_bus_sc.copy()
     i_line_with_sgen = net.res_line_sc.copy()
 
     # Without generator
     net = big_sgen_three_bus_example()
+    net.line["c0_nf_per_km"] = 0.0
     net.sgen.in_service = False
     calc_sc(net, case="min", fault="1ph", branch_results=True)
     i_bus_without_sgen = net.res_bus_sc.copy()

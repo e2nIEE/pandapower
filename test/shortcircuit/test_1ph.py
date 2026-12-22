@@ -1,6 +1,7 @@
 # Copyright (c) 2016-2026 by University of Kassel and Fraunhofer Institute for Energy Economics
 # and Energy System Technology (IEE), Kassel. All rights reserved.
 
+import copy
 import os
 
 import numpy as np
@@ -14,6 +15,7 @@ from pandapower.create import (
     create_impedance,
     create_line_from_parameters,
     create_lines,
+    create_sgen,
     create_switch,
     create_transformer,
     create_transformer3w_from_parameters,
@@ -976,6 +978,283 @@ def test_zigzag_earthing_transformer(inverse_y):
     assert np.isclose(znd_lv, 0.0, rtol=0, atol=1e-6)
     # and a neutral earthing resistor limits the (HV) earth-fault current
     assert build("ZNyn", rn_ohm=5.0)[0] < znyn_mv
+
+
+@pytest.mark.parametrize("inverse_y", (True, False))
+@pytest.mark.parametrize("return_all_currents", (False, True))
+@pytest.mark.parametrize(
+    "vector_group, shift_degree, hv_factor",
+    [
+        ("Dyn", 150.0, 1.0 / np.sqrt(3)),
+        ("Dyn", 330.0, 1.0 / np.sqrt(3)),
+        ("Dyn", 0.0, 2.0 / 3.0),
+        ("Yyn", 0.0, 2.0 / 3.0),
+    ],
+)
+def test_1ph_branch_currents_trafo_zero_seq_blocking(
+    inverse_y, return_all_currents, vector_group, shift_degree, hv_factor
+):
+    # Regression test for #3382: for 1ph faults on the LV side of a Dyn / Yyn transformer,
+    # zero-sequence current is blocked on the HV side and positive/negative-sequence currents
+    # experience opposite transformer phase shifts.
+    net = pandapowerNet(name="test_1ph_branch_trafo_blocking")
+    b0, b1 = create_buses(net, 2, 110.0)
+    b2, b3 = create_buses(net, 2, 20.0)
+    create_ext_grid(net, b0, s_sc_max_mva=3000.0, rx_max=0.1, x0x_max=1.0, r0x0_max=0.1)
+    create_lines(
+        net,
+        [b0, b2],
+        [b1, b3],
+        length_km=[10.0, 5.0],
+        line_params={
+            "r_ohm_per_km": 0.1,
+            "x_ohm_per_km": 0.4,
+            "c_nf_per_km": 0.0,
+            "max_i_ka": 1.0,
+            "r0_ohm_per_km": 0.3,
+            "x0_ohm_per_km": 1.2,
+            "c0_nf_per_km": 0.0,
+        },
+    )
+    create_transformer_from_parameters(
+        net,
+        b1,
+        b2,
+        sn_mva=40.0,
+        vn_hv_kv=110.0,
+        vn_lv_kv=20.0,
+        vkr_percent=0.5,
+        vk_percent=12.0,
+        pfe_kw=0.0,
+        i0_percent=0.0,
+        vector_group=vector_group,
+        shift_degree=shift_degree,
+        vk0_percent=12.0,
+        vkr0_percent=0.5,
+        mag0_percent=100.0,
+        mag0_rx=0.0,
+        si0_hv_partial=0.9,
+    )
+
+    calc_sc(
+        net,
+        fault="1ph",
+        case="max",
+        bus=b3,
+        branch_results=True,
+        return_all_currents=return_all_currents,
+        inverse_y=inverse_y,
+    )
+    ik_lv = net.res_bus_sc.at[b3, "ikss_ka"]
+    expected_hv = ik_lv * hv_factor * (20.0 / 110.0)
+
+    if return_all_currents:
+        assert np.isclose(net.res_line_sc.at[(0, b3), "ikss_ka"], expected_hv, rtol=0, atol=1e-6)
+        assert np.isclose(net.res_line_sc.at[(1, b3), "ikss_ka"], ik_lv, rtol=0, atol=1e-6)
+        assert np.isclose(net.res_trafo_sc.at[(0, b3), "ikss_hv_ka"], expected_hv, rtol=0, atol=1e-6)
+        assert np.isclose(net.res_trafo_sc.at[(0, b3), "ikss_lv_ka"], ik_lv, rtol=0, atol=1e-6)
+    else:
+        assert np.isclose(net.res_line_sc.at[0, "ikss_ka"], expected_hv, rtol=0, atol=1e-6)
+        assert np.isclose(net.res_line_sc.at[1, "ikss_ka"], ik_lv, rtol=0, atol=1e-6)
+        assert np.isclose(net.res_trafo_sc.at[0, "ikss_hv_ka"], expected_hv, rtol=0, atol=1e-6)
+        assert np.isclose(net.res_trafo_sc.at[0, "ikss_lv_ka"], ik_lv, rtol=0, atol=1e-6)
+
+
+@pytest.mark.parametrize("inverse_y", (True, False))
+def test_1ph_branch_currents_parallel_lines_asymmetric_zero_seq(inverse_y):
+    # Two parallel lines with identical positive-sequence impedances (50/50 split of I1 and I2)
+    # and unequal zero-sequence impedances (5/6 vs 1/6 split of I0).
+    net = pandapowerNet(name="test_1ph_parallel_zero_seq")
+    b0, b1 = create_buses(net, 2, 110.0)
+    create_ext_grid(net, b0, s_sc_max_mva=1000.0, rx_max=0.0, x0x_max=1.0, r0x0_max=0.0)
+    create_lines(
+        net,
+        b0,
+        b1,
+        length_km=10.0,
+        line_params={
+            "r_ohm_per_km": 0.0,
+            "x_ohm_per_km": 0.4,
+            "c_nf_per_km": 0.0,
+            "max_i_ka": 1.0,
+            "r0_ohm_per_km": 0.0,
+            "x0_ohm_per_km": 0.4,
+            "c0_nf_per_km": 0.0,
+        },
+    )
+    create_lines(
+        net,
+        b0,
+        b1,
+        length_km=10.0,
+        line_params={
+            "r_ohm_per_km": 0.0,
+            "x_ohm_per_km": 0.4,
+            "c_nf_per_km": 0.0,
+            "max_i_ka": 1.0,
+            "r0_ohm_per_km": 0.0,
+            "x0_ohm_per_km": 2.0,
+            "c0_nf_per_km": 0.0,
+        },
+    )
+
+    calc_sc(net, fault="1ph", case="max", bus=b1, branch_results=True, inverse_y=inverse_y)
+    ik = net.res_bus_sc.at[b1, "ikss_ka"]
+    # I1 = I2 = Ik/3 split 1/2 each => 1/6 * Ik per line; I0 = Ik/3 split 5/6 and 1/6 => 5/18 and 1/18 * Ik
+    assert np.isclose(net.res_line_sc.at[0, "ikss_ka"], (11.0 / 18.0) * ik, rtol=0, atol=1e-6)
+    assert np.isclose(net.res_line_sc.at[1, "ikss_ka"], (7.0 / 18.0) * ik, rtol=0, atol=1e-6)
+
+
+@pytest.mark.parametrize("inverse_y", (True, False))
+def test_1ph_branch_currents_dyn_with_sgen_shift(inverse_y):
+    # With an sgen on the HV side of a Dyn5 transformer (shift_degree=150), the sgen positive-sequence
+    # contribution must align with the transformer shift on both HV and LV sides.
+    net = pandapowerNet(name="test_1ph_dyn_sgen_shift")
+    b0, b1 = create_buses(net, 2, 20.0)
+    (b2,) = create_buses(net, 1, 0.4)
+    create_ext_grid(net, b0, s_sc_max_mva=100.0, rx_max=0.0, x0x_max=1.0, r0x0_max=0.0)
+    create_lines(
+        net,
+        b0,
+        b1,
+        2.0,
+        {
+            "r_ohm_per_km": 0.0,
+            "x_ohm_per_km": 0.2,
+            "c_nf_per_km": 0.0,
+            "max_i_ka": 1.0,
+            "r0_ohm_per_km": 0.0,
+            "x0_ohm_per_km": 0.6,
+            "c0_nf_per_km": 0.0,
+        },
+    )
+    create_transformer_from_parameters(
+        net,
+        b1,
+        b2,
+        sn_mva=0.63,
+        vn_hv_kv=20.0,
+        vn_lv_kv=0.4,
+        vk_percent=6.0,
+        vkr_percent=0.0,
+        pfe_kw=0.0,
+        i0_percent=0.0,
+        vk0_percent=6.0,
+        vkr0_percent=0.0,
+        mag0_percent=100.0,
+        mag0_rx=0.0,
+        si0_hv_partial=0.9,
+        vector_group="Dyn",
+        shift_degree=150.0,
+    )
+    create_sgen(net, b1, p_mw=0.0, sn_mva=2.0, k=1.2)
+
+    calc_sc(net, fault="1ph", case="max", bus=b2, branch_results=True, inverse_y=inverse_y)
+    ik_lv = net.res_bus_sc.at[b2, "ikss_ka"]
+    assert np.isclose(net.res_trafo_sc.at[0, "ikss_lv_ka"], ik_lv, rtol=0, atol=1e-5)
+
+    # Compare against the same grid without sgen to verify sgen increases HV trafo current and reduces HV line current
+    net_no_sgen = copy.deepcopy(net)
+    net_no_sgen.sgen["in_service"] = False
+    calc_sc(net_no_sgen, fault="1ph", case="max", bus=b2, branch_results=True, inverse_y=inverse_y)
+    ik_lv_vs = net_no_sgen.res_bus_sc.at[b2, "ikss_ka"]
+    ik_hv_vs = ik_lv_vs / np.sqrt(3) * (0.4 / 20.0)
+    assert np.isclose(net_no_sgen.res_trafo_sc.at[0, "ikss_hv_ka"], ik_hv_vs, rtol=0, atol=1e-6)
+
+    # With sgen at b1, I_kss2 increases I1 on trafo HV (shifted +150 deg relative to LV) and opposes ext_grid on l0
+    i_sgen_hv = net.sgen.sn_mva.at[0] / (np.sqrt(3) * 20.0) * net.sgen.k.at[0]
+    i_kss2_hv = (ik_lv - ik_lv_vs) * (0.4 / 20.0)
+    i1_vs_hv = (ik_lv_vs / 3.0) * (0.4 / 20.0)
+    # At Dyn5 HV side, I1 has angle +150 deg and I2 has angle -150 deg relative to LV;
+    # max phase magnitude is |I1_total * exp(j*150) + I2_vs * exp(-j*150)| = sqrt(I1_total^2 + I2_vs^2 + I1_total*I2_vs)
+    expected_trafo_hv = np.sqrt((i1_vs_hv + i_kss2_hv) ** 2 + i1_vs_hv**2 + (i1_vs_hv + i_kss2_hv) * i1_vs_hv)
+    i1_l0 = i1_vs_hv + i_kss2_hv - i_sgen_hv
+    expected_line_hv = np.sqrt(i1_l0**2 + i1_vs_hv**2 + i1_l0 * i1_vs_hv)
+    assert np.isclose(net.res_trafo_sc.at[0, "ikss_hv_ka"], expected_trafo_hv, rtol=0, atol=1e-5)
+    assert np.isclose(net.res_line_sc.at[0, "ikss_ka"], expected_line_hv, rtol=0, atol=1e-5)
+
+
+@pytest.mark.parametrize("angle_val", [-90.0, 0.0, np.nan])
+@pytest.mark.parametrize("inverse_y", (True, False))
+def test_1ph_branch_currents_sgen_current_angle_column_ignored(angle_val, inverse_y):
+    # Having a current_angle_degree column in net.sgen must not affect 1ph branch currents
+    # (current_angle_degree only applies to fault="3ph").
+    # 1) Transformer-free grid
+    net_lines = pandapowerNet(name="test_1ph_sgen_angle_col_lines")
+    b0, b1, b2 = create_buses(net_lines, 3, 110.0)
+    create_ext_grid(net_lines, b0, s_sc_max_mva=100.0, rx_max=0.4, x0x_max=0.1, r0x0_max=0.1)
+    create_lines(
+        net_lines,
+        [b0, b1],
+        [b1, b2],
+        [20.0, 15.0],
+        {
+            "r_ohm_per_km": 0.122,
+            "x_ohm_per_km": 0.112,
+            "c_nf_per_km": 0.0,
+            "max_i_ka": 1.0,
+            "r0_ohm_per_km": 0.1,
+            "x0_ohm_per_km": 0.1,
+            "c0_nf_per_km": 0.0,
+        },
+    )
+    create_sgen(net_lines, b1, p_mw=0.0, sn_mva=2.0, k=1.2)
+    calc_sc(net_lines, fault="1ph", case="max", bus=b2, branch_results=True, inverse_y=inverse_y)
+    ref_line_lines = net_lines.res_line_sc.ikss_ka.copy()
+
+    net_lines["sgen"]["current_angle_degree"] = angle_val
+    calc_sc(net_lines, fault="1ph", case="max", bus=b2, branch_results=True, inverse_y=inverse_y)
+    assert np.allclose(net_lines.res_line_sc.ikss_ka, ref_line_lines, rtol=0, atol=1e-9)
+    assert np.isclose(net_lines.res_line_sc.at[1, "ikss_ka"], net_lines.res_bus_sc.at[b2, "ikss_ka"], rtol=0, atol=1e-6)
+
+    # 2) Dyn5 transformer + HV sgen grid
+    net_dyn = pandapowerNet(name="test_1ph_sgen_angle_col_dyn5")
+    b0, b1 = create_buses(net_dyn, 2, 20.0)
+    (b2,) = create_buses(net_dyn, 1, 0.4)
+    create_ext_grid(net_dyn, b0, s_sc_max_mva=100.0, rx_max=0.0, x0x_max=1.0, r0x0_max=0.0)
+    create_lines(
+        net_dyn,
+        b0,
+        b1,
+        2.0,
+        {
+            "r_ohm_per_km": 0.0,
+            "x_ohm_per_km": 0.2,
+            "c_nf_per_km": 0.0,
+            "max_i_ka": 1.0,
+            "r0_ohm_per_km": 0.0,
+            "x0_ohm_per_km": 0.6,
+            "c0_nf_per_km": 0.0,
+        },
+    )
+    create_transformer_from_parameters(
+        net_dyn,
+        b1,
+        b2,
+        sn_mva=0.63,
+        vn_hv_kv=20.0,
+        vn_lv_kv=0.4,
+        vk_percent=6.0,
+        vkr_percent=0.0,
+        pfe_kw=0.0,
+        i0_percent=0.0,
+        vk0_percent=6.0,
+        vkr0_percent=0.0,
+        mag0_percent=100.0,
+        mag0_rx=0.0,
+        si0_hv_partial=0.9,
+        vector_group="Dyn",
+        shift_degree=150.0,
+    )
+    create_sgen(net_dyn, b1, p_mw=0.0, sn_mva=2.0, k=1.2)
+    calc_sc(net_dyn, fault="1ph", case="max", bus=b2, branch_results=True, inverse_y=inverse_y)
+    ref_line_dyn = net_dyn.res_line_sc.ikss_ka.copy()
+    ref_trafo_dyn = net_dyn.res_trafo_sc[["ikss_hv_ka", "ikss_lv_ka"]].copy()
+
+    net_dyn["sgen"]["current_angle_degree"] = angle_val
+    calc_sc(net_dyn, fault="1ph", case="max", bus=b2, branch_results=True, inverse_y=inverse_y)
+    assert np.allclose(net_dyn.res_line_sc.ikss_ka, ref_line_dyn, rtol=0, atol=1e-9)
+    assert np.allclose(net_dyn.res_trafo_sc[["ikss_hv_ka", "ikss_lv_ka"]], ref_trafo_dyn, rtol=0, atol=1e-9)
 
 
 if __name__ == "__main__":
