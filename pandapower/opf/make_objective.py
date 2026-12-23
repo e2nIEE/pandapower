@@ -42,7 +42,9 @@ def _make_objective(ppci, net):
 def _get_gen_index(net: pandapowerNet, et, element):
     if et == "dcline":
         dc_idx = net.dcline.index.get_loc(element)
-        element = len(net.gen.index) - 2 * len(net.dcline) + dc_idx * 2 + 1
+        # the dcline generators are the last 2 * len(net.dcline) rows of net.gen, as (to, from)
+        # pairs; the lookup takes the label of the from generator, not its position
+        element = net.gen.index[len(net.gen.index) - 2 * len(net.dcline) + dc_idx * 2 + 1]
         et = "gen"
     lookup = f"{et}_controllable" if et in ["load", "sgen", "storage"] else et
     try:
