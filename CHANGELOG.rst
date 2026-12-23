@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] OPF with dclines: if ``net.gen`` has a ``controllable`` column, e.g. because a generator was created with ``controllable=True``, the two generators that model a dcline were created with ``controllable=False``, the new default for generators. The OPF then fixed the dcline at its ``p_mw`` set point instead of dispatching it. These generators are now always controllable
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
