@@ -115,10 +115,28 @@ def _fill_gencost_pwl(ppci, net):
         gens, cost, signs = _map_costs_to_gen(net, cost)
         if power_mode == "q":
             gens += len(ppci["gen"])
-        for gen, points, sign in zip(gens, cost.points.values, signs):
-            costs = costs_from_areas(points, sign)
+        for gen, points, sign, et in zip(gens, cost.points.values, signs, cost.et.values):
+            if et in ["load", "storage"] or (et == "dcline" and power_mode == "p"):
+                # the ppc generator power of loads, storages and the from side of dclines
+                # is minus the element power
+                costs = _costs_from_areas_mirrored(points)
+            else:
+                costs = costs_from_areas(points, sign)
             ppci["gencost"][gen, COST : COST + len(costs)] = costs
             ppci["gencost"][gen, NCOST] = len(costs) / 2
+
+
+def _costs_from_areas_mirrored(points):
+    """Piecewise linear cost points over the ppc generator power of a load, storage or dcline.
+
+    The ppc generator power is minus the element power, so the breakpoints are mirrored
+    and put in ascending order, and the costs stay the costs of the element power. Only
+    negating the costs gives the same result for one slope, but takes the wrong segment
+    when the slopes differ.
+    """
+    costs = costs_from_areas(points, 1)
+    pairs = [(-costs[i], costs[i + 1]) for i in range(0, len(costs), 2)]
+    return [value for pair in reversed(pairs) for value in pair]
 
 
 def costs_from_areas(points, sign):

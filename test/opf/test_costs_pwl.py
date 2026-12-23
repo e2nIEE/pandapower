@@ -13,11 +13,14 @@ from pandapower.create import (
     create_gen,
     create_lines,
     create_load,
+    create_poly_cost,
     create_pwl_cost,
     create_sgen,
+    create_storage,
 )
 from pandapower.create._utils import add_column_to_df
 from pandapower.network import pandapowerNet
+from pandapower.opf.make_objective import _costs_from_areas_mirrored
 from pandapower.run import runopp
 
 
@@ -282,6 +285,47 @@ def test_cost_piecewise_linear_sgen_very_unsteady_slopes():
     assert net["OPF_converged"]
     assert np.isclose(net.res_sgen.p_mw.values[0], 0.75, rtol=1e-2)
     assert np.isclose(net.res_sgen.p_mw.values[0], -net.res_cost, rtol=1e-2)
+
+
+@pytest.mark.parametrize("element_type", ["load", "storage"])
+def test_cost_piecewise_linear_uneven_slopes_load_and_storage(element_type):
+    """A load or storage with two different pwl slopes takes the segment that matches its power.
+
+    The element values the first 0.1 MW at 3 EUR/MW and the next 0.05 MW at 1 EUR/MW, and the
+    ext_grid sells at 2 EUR/MW, so the optimum is to take 0.1 MW.
+    """
+    net = pandapowerNet(name=f"test_cost_piecewise_linear_uneven_slopes_{element_type}")
+    create_buses(net, 2, max_vm_pu=1.1, min_vm_pu=0.9, vn_kv=10.0)
+    create_ext_grid(net, 0, min_p_mw=-1.0, max_p_mw=1.0, min_q_mvar=-1.0, max_q_mvar=1.0)
+    create_lines(
+        net,
+        0,
+        1,
+        1,
+        line_params={"r_ohm_per_km": 0.1, "c_nf_per_km": 0.0, "max_i_ka": 1.0, "x_ohm_per_km": 0.1},
+        max_loading_percent=100,
+    )
+    limits = {"controllable": True, "min_p_mw": 0.0, "max_p_mw": 0.15, "min_q_mvar": 0.0, "max_q_mvar": 0.0}
+    if element_type == "load":
+        create_load(net, 1, p_mw=0.05, **limits)
+    else:
+        create_storage(net, 1, p_mw=0.05, max_e_mwh=1.0, **limits)
+    create_poly_cost(net, 0, "ext_grid", cp1_eur_per_mw=2.0)
+    create_pwl_cost(net, 0, element_type, [[0, 0.1, -3.0], [0.1, 0.15, -1.0]])
+
+    runopp(net)
+
+    assert net["OPF_converged"]
+    p = net[f"res_{element_type}"].p_mw.at[0]
+    assert np.isclose(p, 0.1, atol=5e-3)
+    element_cost = -3.0 * min(p, 0.1) - 1.0 * max(p - 0.1, 0.0)
+    assert np.isclose(net.res_cost, element_cost + 2.0 * net.res_ext_grid.p_mw.at[0], atol=1e-3)
+
+
+def test_cost_piecewise_linear_load_uneven_slopes_gencost():
+    """The pwl points of a load are mirrored to the ppc generator power, which is minus the load."""
+    points = [[0, 0.1, 1.0], [0.1, 0.15, 3.0]]
+    assert np.allclose(_costs_from_areas_mirrored(points), [-0.15, 0.25, -0.1, 0.1, 0.0, 0.0])
 
 
 if __name__ == "__main__":
