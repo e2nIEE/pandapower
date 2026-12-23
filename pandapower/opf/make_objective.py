@@ -11,7 +11,7 @@ from numpy import array, int64, zeros
 
 from pandapower.network import pandapowerNet
 from pandapower.pypower.idx_cost import COST, MODEL, NCOST, POLYNOMIAL, PW_LINEAR
-from pandapower.pypower.idx_gen import PMAX, PMIN
+from pandapower.pypower.idx_gen import PMAX, PMIN, QMAX, QMIN
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ def _make_objective(ppci, net):
         if is_quadratic:
             raise ValueError("Piecewise linear costs can not be mixed with quadratic costs")
         elif len(net.poly_cost):
-            _add_linear_costs_as_pwl_cost(ppci, net)
+            _add_linear_costs_as_pwl_cost(ppci, net, q_costs)
     elif len(net.poly_cost):
         ppci["gencost"][:, MODEL] = POLYNOMIAL
         _fill_gencost_poly(ppci, net, is_quadratic, q_costs)
@@ -70,7 +70,7 @@ def _init_gencost(ppci, net):
         nr_points = {len(p) for p in net.pwl_cost.points.values}
         points = max(nr_points)
         if is_quadratic:
-            raise ValueError("Quadratic costs can be mixed with piecewise linear costs")
+            raise ValueError("Quadratic costs can not be mixed with piecewise linear costs")
         columns = COST + (max(points, 2) + 1) * 2
     else:
         columns = COST + 3 if is_quadratic else COST + 2
@@ -141,12 +141,39 @@ def costs_from_areas(points, sign):
     return costs
 
 
-def _add_linear_costs_as_pwl_cost(ppci, net):
+def _add_linear_costs_as_pwl_cost(ppci, net, q_costs=False):
+    """
+    Writes linear poly_cost entries as two-point piecewise linear costs, so they can be
+    used together with pwl_cost entries. The constant terms (cp0_eur, cq0_eur) and the
+    reactive power terms (cq0_eur, cq1_eur_per_mvar) are kept, so that the costs of all
+    types are summed up as for poly_cost alone.
+    """
     gens, cost, signs = _map_costs_to_gen(net, net.poly_cost)
-    ppci["gencost"][gens, NCOST] = 2
-    pmin = ppci["gen"][gens, PMIN]
-    pmax = ppci["gen"][gens, PMAX]
-    ppci["gencost"][gens, COST] = pmin
-    ppci["gencost"][gens, COST + 1] = pmin * cost.cp1_eur_per_mw.values * signs
-    ppci["gencost"][gens, COST + 2] = pmax
-    ppci["gencost"][gens, COST + 3] = pmax * cost.cp1_eur_per_mw.values * signs
+    _set_linear_pwl(
+        ppci,
+        gens,
+        ppci["gen"][gens, PMIN],
+        ppci["gen"][gens, PMAX],
+        cost.cp0_eur.values,
+        cost.cp1_eur_per_mw.values,
+        signs,
+    )
+    if q_costs:
+        q_signs = array([-1 if element in ["load", "storage"] else 1 for element in cost.et])
+        _set_linear_pwl(
+            ppci,
+            gens + len(ppci["gen"]),
+            ppci["gen"][gens, QMIN],
+            ppci["gen"][gens, QMAX],
+            cost.cq0_eur.values,
+            cost.cq1_eur_per_mvar.values,
+            q_signs,
+        )
+
+
+def _set_linear_pwl(ppci, rows, x_min, x_max, c0, c1, signs):
+    ppci["gencost"][rows, NCOST] = 2
+    ppci["gencost"][rows, COST] = x_min
+    ppci["gencost"][rows, COST + 1] = (c0 + x_min * c1) * signs
+    ppci["gencost"][rows, COST + 2] = x_max
+    ppci["gencost"][rows, COST + 3] = (c0 + x_max * c1) * signs
