@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``trafo_characteristic_table``: the values of ``net.trafo`` and ``net.trafo3w`` with ``tap_dependency_table`` are looked up by ``id_characteristic`` and tap position (``step``). Before, the values were looked up by ``id_characteristic`` only, so transformers sharing a characteristic at different tap positions got the values of one row, which depended on the order of the table rows. A tap position without a row in ``trafo_characteristic_table`` now raises an error. Before, it got the row of another transformer with the same ``id_characteristic``, or ``vk_percent`` = ``vkr_percent`` = 1, ``voltage_ratio`` = 1 and ``angle_deg`` = 1 if there was none. In both cases, ``voltage_ratio`` and ``angle_deg`` of a two-winding transformer only came from transformers with the tap changer on the same side. The second tap changer no longer takes ``voltage_ratio`` and ``angle_deg`` from ``trafo_characteristic_table`` if a column ``tap2_dependency_table`` exists, it always uses ``tap2_changer_type`` (#3368)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

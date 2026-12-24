@@ -1740,6 +1740,266 @@ def test_tap_table_order():
     assert np.isclose(net.res_bus.at[5, "vm_pu"], 0.96268165, tol, False)
 
 
+def _shared_characteristic_net(shared: bool, descending: bool) -> pandapowerNet:
+    net = pandapowerNet(name="test_tap_table_shared_characteristic")
+    b1 = create_buses(net, 1, vn_kv=110)[0]
+    create_ext_grid(net, b1)
+    tap_kwargs = {
+        "tap_neutral": 0,
+        "tap_min": -2,
+        "tap_max": 2,
+        "tap_changer_type": "Tabular",
+        "tap_dependency_table": True,
+    }
+    for i, tap_pos in enumerate((-2, 1)):
+        b2 = create_buses(net, 1, vn_kv=20)[0]
+        create_transformer_from_parameters(
+            net,
+            b1,
+            b2,
+            sn_mva=40,
+            vn_hv_kv=110,
+            vn_lv_kv=20,
+            vkr_percent=0.4,
+            vk_percent=12,
+            pfe_kw=0,
+            i0_percent=0,
+            tap_side="hv",
+            tap_pos=tap_pos,
+            id_characteristic_table=0 if shared else i,
+            **tap_kwargs,
+        )
+        create_load(net, b2, p_mw=5, q_mvar=1)
+    for i, (tap_pos, tap_at_star_point) in enumerate(((-2, True), (1, True), (2, False))):
+        b2 = create_buses(net, 1, vn_kv=20)[0]
+        b3 = create_buses(net, 1, vn_kv=10)[0]
+        create_transformer3w_from_parameters(
+            net,
+            b1,
+            b2,
+            b3,
+            vn_hv_kv=110,
+            vn_mv_kv=20,
+            vn_lv_kv=10,
+            sn_hv_mva=40,
+            sn_mv_mva=40,
+            sn_lv_mva=20,
+            vk_hv_percent=12,
+            vk_mv_percent=5,
+            vk_lv_percent=18,
+            vkr_hv_percent=0.4,
+            vkr_mv_percent=0.3,
+            vkr_lv_percent=0.5,
+            pfe_kw=0,
+            i0_percent=0,
+            tap_side="hv",
+            tap_pos=tap_pos,
+            tap_at_star_point=tap_at_star_point,
+            id_characteristic_table=1 if shared else 2 + i,
+            **tap_kwargs,
+        )
+        create_load(net, b2, p_mw=3, q_mvar=1)
+        create_load(net, b3, p_mw=2, q_mvar=0.5)
+    steps = [-2, -1, 0, 1, 2]
+    table_2w = pd.DataFrame(
+        {
+            "id_characteristic": np.repeat([0] if shared else [0, 1], 5),
+            "step": np.tile(steps, 1 if shared else 2),
+            "voltage_ratio": np.tile([0.95, 0.975, 1, 1.025, 1.05], 1 if shared else 2),
+            "angle_deg": np.tile([-2.0, -1.0, 0.0, 1.0, 2.0], 1 if shared else 2),
+            "vk_percent": np.tile([11, 11.5, 12, 12.5, 13], 1 if shared else 2),
+            "vkr_percent": np.tile([0.36, 0.38, 0.4, 0.42, 0.44], 1 if shared else 2),
+        }
+    )
+    table_3w = pd.DataFrame(
+        {
+            "id_characteristic": np.repeat([1] if shared else [2, 3, 4], 5),
+            "step": np.tile(steps, 1 if shared else 3),
+            "voltage_ratio": np.tile([0.96, 0.98, 1, 1.02, 1.04], 1 if shared else 3),
+            "angle_deg": np.tile([-1.0, -0.5, 0.0, 0.5, 1.0], 1 if shared else 3),
+            "vk_hv_percent": np.tile([11, 11.5, 12, 12.5, 13], 1 if shared else 3),
+            "vkr_hv_percent": 0.4,
+            "vk_mv_percent": np.tile([4.6, 4.8, 5, 5.2, 5.4], 1 if shared else 3),
+            "vkr_mv_percent": 0.3,
+            "vk_lv_percent": 18.0,
+            "vkr_lv_percent": 0.5,
+        }
+    )
+    table = pd.concat([table_2w, table_3w], ignore_index=True)
+    net["trafo_characteristic_table"] = table[::-1].reset_index(drop=True) if descending else table
+    return net
+
+
+@pytest.mark.parametrize("descending", [False, True])
+def test_tap_table_shared_characteristic(descending):
+    # transformers that share an id_characteristic_table at different tap positions get the row of their own tap
+    # position, whatever the order of the table rows (#3368)
+    net = _shared_characteristic_net(shared=True, descending=descending)
+    net_separate = _shared_characteristic_net(shared=False, descending=False)
+    runpp(net, calculate_voltage_angles=True)
+    runpp(net_separate, calculate_voltage_angles=True)
+    assert_res_equal(net, net_separate)
+    # the transformers are at different tap positions, so their results differ
+    assert not np.isclose(net.res_bus.at[1, "vm_pu"], net.res_bus.at[2, "vm_pu"])
+    assert not np.isclose(net.res_bus.at[3, "vm_pu"], net.res_bus.at[5, "vm_pu"])
+
+
+def test_tap_table_missing_step():
+    # a tap position without a row in trafo_characteristic_table raises an error (#3368)
+    net = pandapowerNet(name="test_tap_table_missing_step")
+    b1, b2, b3, b4 = create_buses(net, 4, vn_kv=[110, 20, 20, 10])
+    create_ext_grid(net, b1)
+    create_transformer_from_parameters(
+        net,
+        b1,
+        b2,
+        sn_mva=40,
+        vn_hv_kv=110,
+        vn_lv_kv=20,
+        vkr_percent=0.4,
+        vk_percent=12,
+        pfe_kw=0,
+        i0_percent=0,
+        tap_side="hv",
+        tap_neutral=0,
+        tap_min=-2,
+        tap_max=2,
+        tap_pos=0,
+        tap_changer_type="Tabular",
+        tap_dependency_table=True,
+        id_characteristic_table=0,
+    )
+    create_transformer3w_from_parameters(
+        net,
+        b1,
+        b3,
+        b4,
+        vn_hv_kv=110,
+        vn_mv_kv=20,
+        vn_lv_kv=10,
+        sn_hv_mva=40,
+        sn_mv_mva=40,
+        sn_lv_mva=20,
+        vk_hv_percent=12,
+        vk_mv_percent=5,
+        vk_lv_percent=18,
+        vkr_hv_percent=0.4,
+        vkr_mv_percent=0.3,
+        vkr_lv_percent=0.5,
+        pfe_kw=0,
+        i0_percent=0,
+        tap_side="hv",
+        tap_neutral=0,
+        tap_min=-2,
+        tap_max=2,
+        tap_pos=0,
+        tap_changer_type="Tabular",
+        tap_dependency_table=True,
+        id_characteristic_table=1,
+    )
+    net["trafo_characteristic_table"] = pd.DataFrame(
+        {
+            "id_characteristic": np.repeat([0, 1], 5),
+            "step": np.tile([-2, -1, 0, 1, 2], 2),
+            "voltage_ratio": 1.0,
+            "angle_deg": 0.0,
+            "vk_percent": np.tile([11, 11.5, 12, 12.5, 13], 2),
+            "vkr_percent": 0.4,
+            "vk_hv_percent": 12.0,
+            "vkr_hv_percent": 0.4,
+            "vk_mv_percent": 5.0,
+            "vkr_mv_percent": 0.3,
+            "vk_lv_percent": 18.0,
+            "vkr_lv_percent": 0.5,
+        }
+    )
+    runpp(net)
+    assert net.converged
+
+    net.trafo.at[0, "tap_pos"] = 3
+    with pytest.raises(UserWarning, match=r"no row in trafo_characteristic_table .*\(0(\.0)?, 3(\.0)?\)"):
+        runpp(net)
+
+    net.trafo.at[0, "tap_pos"] = 2
+    net.trafo3w.at[0, "tap_pos"] = -3
+    with pytest.raises(UserWarning, match=r"no row in trafo_characteristic_table .*\(1(\.0)?, -3(\.0)?\)"):
+        runpp(net)
+
+
+def test_tap_table_extra_column():
+    # a column of trafo_characteristic_table that is not read, here with the name of the merge indicator of pandas,
+    # does not change the results
+    net = _shared_characteristic_net(shared=False, descending=False)
+    net_extra = _shared_characteristic_net(shared=False, descending=False)
+    net_extra.trafo_characteristic_table["_merge"] = "user data"
+    runpp(net, calculate_voltage_angles=True)
+    runpp(net_extra, calculate_voltage_angles=True)
+    assert_res_equal(net, net_extra)
+
+
+@pytest.mark.parametrize("tap2_dependency_table", [None, False, True])
+def test_tap2_without_tap_dependency_table(tap2_dependency_table):
+    # only the first tap changer takes its values from trafo_characteristic_table, there is no tap2_dependency_table:
+    # the second tap changer follows its tap changer type, also if a column tap2_dependency_table exists (#3368)
+    nets = []
+    for with_tap2 in (True, False):
+        net = pandapowerNet(name="test_tap2_without_tap_dependency_table")
+        b1, b2 = create_buses(net, 2, vn_kv=[110, 20])
+        create_ext_grid(net, b1)
+        tap2_kwargs = {}
+        if with_tap2:
+            tap2_kwargs = {
+                "tap2_side": "lv",
+                "tap2_neutral": 0,
+                "tap2_min": -5,
+                "tap2_max": 5,
+                "tap2_pos": 3,
+                "tap2_step_percent": 1.5,
+                "tap2_step_degree": 0,
+                "tap2_changer_type": "Ratio",
+            }
+            if tap2_dependency_table is not None:
+                tap2_kwargs["tap2_dependency_table"] = tap2_dependency_table
+        create_transformer_from_parameters(
+            net,
+            b1,
+            b2,
+            sn_mva=40,
+            vn_hv_kv=110,
+            # without the second tap changer, its ratio at tap2_pos 3 is in the rated voltage of the lv side
+            vn_lv_kv=20 if with_tap2 else 20 * 1.045,
+            vkr_percent=0.4,
+            vk_percent=12,
+            pfe_kw=0,
+            i0_percent=0,
+            tap_side="hv",
+            tap_neutral=0,
+            tap_min=-2,
+            tap_max=2,
+            tap_pos=1,
+            tap_changer_type="Tabular",
+            tap_dependency_table=True,
+            id_characteristic_table=0,
+            **tap2_kwargs,
+        )
+        create_load(net, b2, p_mw=5, q_mvar=1)
+        net["trafo_characteristic_table"] = pd.DataFrame(
+            {
+                "id_characteristic": 0,
+                "step": [-2, -1, 0, 1, 2],
+                "voltage_ratio": [0.95, 0.975, 1, 1.025, 1.05],
+                "angle_deg": [-2.0, -1.0, 0.0, 1.0, 2.0],
+                "vk_percent": [11, 11.5, 12, 12.5, 13],
+                "vkr_percent": 0.4,
+            }
+        )
+        runpp(net, calculate_voltage_angles=True)
+        nets.append(net)
+    net, net_reference = nets
+    assert np.allclose(net.res_bus.vm_pu, net_reference.res_bus.vm_pu, rtol=1e-12, atol=0)
+    assert np.allclose(net.res_bus.va_degree, net_reference.res_bus.va_degree, rtol=0, atol=1e-10)
+
+
 def test_shunt_step_dependency_warning():
     net = simple_test_net_shunt_control()
     net["shunt_characteristic_table"] = pd.DataFrame(
