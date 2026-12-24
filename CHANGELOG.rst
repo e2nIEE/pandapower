@@ -3,6 +3,8 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] voltage-dependent loads (``voltage_depend_loads=True``): the ZIP shares of the loads at a bus were averaged by the number of loads and applied to the total power of all elements at the bus. Now the constant-current and constant-impedance parts of each load (``p_mw * scaling * const_i_p_percent / 100`` etc.) are summed per bus and only these parts depend on the voltage, so each load follows its own ZIP model and sgens, storages, wards, motors, asymmetric loads and constant-power loads at the same bus stay constant power. This also applies to loads at buses that are fused by closed bus-bus switches, where the shares of one of the buses were used for all of them before. Results change for buses with more than one load or with other power elements next to a ZIP load; a single ZIP load per bus gives the same results as before. (#3187)
+- [CHANGED] the ppc bus columns ``CID_P``, ``CZD_P``, ``CID_Q`` and ``CZD_Q`` (13, 14, 16, 17) contain the constant-current and constant-impedance parts of the loads in MW / MVAr at rated voltage instead of shares of ``PD`` / ``QD``; ``to_ppc`` with ``voltage_depend_loads=True`` exports these values (#3187)
 - [FIXED] Newton-Raphson power flow (``nr``, ``iwamoto_nr``) with ``voltage_depend_loads=True``: the mismatch of the start values was evaluated with the loads at rated voltage, so a warm start (``init="results"``) from a solution without voltage-dependent loads stopped at iteration 0 and returned that solution
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation

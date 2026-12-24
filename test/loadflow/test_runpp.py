@@ -20,6 +20,7 @@ from pandapower.auxiliary import (
 )
 from pandapower.control.util.auxiliary import create_q_capability_characteristics_object
 from pandapower.create import (
+    create_asymmetric_load,
     create_bus,
     create_buses,
     create_dcline,
@@ -30,6 +31,7 @@ from pandapower.create import (
     create_line_from_parameters,
     create_lines,
     create_load,
+    create_motor,
     create_poly_cost,
     create_sgen,
     create_shunt,
@@ -39,6 +41,7 @@ from pandapower.create import (
     create_transformer3w,
     create_transformer3w_from_parameters,
     create_transformer_from_parameters,
+    create_ward,
     create_xward,
 )
 from pandapower.create._utils import add_column_to_df
@@ -1023,6 +1026,91 @@ def test_zip_loads_initial_mismatch_at_initial_voltage(algorithm):
     assert np.isclose(net.res_bus.vm_pu.at[b2], net_shunt.res_bus.vm_pu.at[b2], rtol=0, atol=1e-9)
     assert np.isclose(net.res_load.p_mw.at[0], net_shunt.res_shunt.p_mw.at[0], rtol=0, atol=1e-8)
     assert np.isclose(net.res_load.q_mvar.at[0], net_shunt.res_shunt.q_mvar.at[0], rtol=0, atol=1e-8)
+
+
+def _zip_test_net(vm_pu=1.0, fused=False):
+    # ext_grid - line - bus b2 (- closed bus-bus switch - bus b3)
+    net = pandapowerNet(name="zip_test_net")
+    b1, b2, b3 = create_buses(net, 3, vn_kv=0.4)
+    create_ext_grid(net, b1, vm_pu=vm_pu)
+    line_params = {"r_ohm_per_km": 0.387, "x_ohm_per_km": 0.081, "c_nf_per_km": 0.0, "max_i_ka": 1.0}
+    create_lines(net, [b1], [b2], 0.06, line_params)
+    if not fused:
+        return net, b2, b2
+    create_switch(net, b2, b3, et="b", closed=True)
+    return net, b2, b3
+
+
+def _assert_zip_power_balance(net, buses):
+    # the power that the line delivers has to equal the demand of the elements at the bus(es), which the result
+    # tables evaluate per element (voltage dependent for each load with its own ZIP shares)
+    assert net.converged
+    buses = list(set(buses))
+    assert np.isclose(-net.res_line.p_to_mw.at[0], net.res_bus.p_mw.loc[buses].sum(), rtol=0, atol=1e-9)
+    assert np.isclose(-net.res_line.q_to_mvar.at[0], net.res_bus.q_mvar.loc[buses].sum(), rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("fused", [False, True])
+def test_zip_loads_several_loads_at_one_bus(fused):
+    # a constant-impedance load has to give the same result as a shunt with the same power at rated voltage, also if
+    # a constant-power load is connected to the same bus (or to a bus fused by a bus-bus switch)
+    net, b2, b3 = _zip_test_net(fused=fused)
+    create_load(net, b2, p_mw=0.02, q_mvar=0.01)
+    z_load = create_load(net, b3, p_mw=0.1, q_mvar=0.3, const_z_p_percent=100, const_z_q_percent=100)
+    runpp(net, tolerance=1e-10)
+    _assert_zip_power_balance(net, [b2, b3])
+
+    net_shunt, b2_shunt, b3_shunt = _zip_test_net(fused=fused)
+    create_load(net_shunt, b2_shunt, p_mw=0.02, q_mvar=0.01)
+    create_shunt(net_shunt, b3_shunt, p_mw=0.1, q_mvar=0.3)
+    runpp(net_shunt, tolerance=1e-10)
+
+    assert np.isclose(net.res_bus.vm_pu.at[b2], net_shunt.res_bus.vm_pu.at[b2_shunt], rtol=0, atol=1e-10)
+    assert np.isclose(net.res_load.p_mw.at[z_load], net_shunt.res_shunt.p_mw.at[0], rtol=0, atol=1e-10)
+    assert np.isclose(net.res_load.q_mvar.at[z_load], net_shunt.res_shunt.q_mvar.at[0], rtol=0, atol=1e-10)
+    assert np.isclose(net.res_ext_grid.p_mw.at[0], net_shunt.res_ext_grid.p_mw.at[0], rtol=0, atol=1e-10)
+
+
+@pytest.mark.parametrize("algorithm", ["nr", "iwamoto_nr", "bfsw"])
+def test_zip_loads_shares_weighted_by_power(algorithm):
+    # loads with different ZIP shares, scaling, out-of-service and zero-power loads at one bus
+    net, b2, _ = _zip_test_net()
+    create_load(net, b2, p_mw=0.04, q_mvar=0.1, const_z_p_percent=30, const_i_p_percent=20, const_z_q_percent=50)
+    create_load(net, b2, p_mw=0.08, q_mvar=0.15, const_i_p_percent=60, const_z_q_percent=10, const_i_q_percent=40)
+    create_load(net, b2, p_mw=0.1, q_mvar=0.3, const_z_p_percent=100, const_z_q_percent=100, scaling=0.25)
+    create_load(net, b2, p_mw=0.05, q_mvar=0.05, const_i_p_percent=100, const_i_q_percent=100, in_service=False)
+    create_load(net, b2, p_mw=0.0, q_mvar=0.0, const_z_p_percent=100, const_z_q_percent=100)
+    runpp(net, algorithm=algorithm, tolerance=1e-10)
+    _assert_zip_power_balance(net, [b2])
+
+
+@pytest.mark.parametrize("element", ["sgen", "storage", "ward", "motor", "asymmetric_load"])
+def test_zip_loads_with_constant_power_elements(element):
+    # other elements at the bus of a ZIP load keep their constant power
+    net, b2, _ = _zip_test_net()
+    create_load(net, b2, p_mw=0.1, q_mvar=0.3, const_z_p_percent=100, const_z_q_percent=100)
+    if element == "sgen":
+        create_sgen(net, b2, p_mw=0.08, q_mvar=0.01)
+    elif element == "storage":
+        create_storage(net, b2, p_mw=0.05, max_e_mwh=0.1, q_mvar=0.01)
+    elif element == "ward":
+        create_ward(net, b2, ps_mw=0.05, qs_mvar=0.02, pz_mw=0, qz_mvar=0)
+    elif element == "motor":
+        create_motor(net, b2, pn_mech_mw=0.03, cos_phi=0.85, efficiency_percent=90)
+    elif element == "asymmetric_load":
+        create_asymmetric_load(net, b2, p_a_mw=0.01, p_b_mw=0.01, p_c_mw=0.01)
+    runpp(net, tolerance=1e-10)
+    _assert_zip_power_balance(net, [b2])
+
+
+def test_zip_loads_zero_nominal_bus_demand():
+    # the voltage dependent part of the demand is kept if the nominal powers of the elements at a bus cancel out
+    net, b2, _ = _zip_test_net(vm_pu=1.04)
+    create_load(net, b2, p_mw=0.1, q_mvar=0.04, const_i_p_percent=100, const_i_q_percent=100)
+    create_load(net, b2, p_mw=-0.1, q_mvar=-0.04)
+    runpp(net, tolerance=1e-10)
+    _assert_zip_power_balance(net, [b2])
+    assert net.res_bus.vm_pu.at[b2] < 1.04
 
 
 def test_xward_buses():

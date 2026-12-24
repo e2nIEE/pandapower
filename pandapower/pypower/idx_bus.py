@@ -79,11 +79,11 @@ LAM_Q = 14  # Lagrange multiplier on reactive power mismatch (u/MVAr)
 MU_VMAX = 15  # Kuhn-Tucker multiplier on upper voltage limit (u/p.u.)
 MU_VMIN = 16  # Kuhn-Tucker multiplier on lower voltage limit (u/p.u.)
 
-# Additional pandapower extensions to ppc
-CID_P = 13  # coefficient of active power of constant current load at rated voltage in range [0,1]
-CZD_P = 14  # coefficient of active power of constant impedance load at rated voltage in range [0,1]
+# Additional pandapower extensions to ppc (power flow only, columns 13 to 16 hold the OPF results above after an OPF)
+CID_P = 13  # active power of constant current loads at rated voltage (MW), part of PD
+CZD_P = 14  # active power of constant impedance loads at rated voltage (MW), part of PD
 SL_FAC = 15
-CID_Q = 16  # coefficient of reactive power of constant current load at rated voltage in range [0,1]
-CZD_Q = 17  # coefficient of reactive power of constant impedance load at rated voltage in range [0,1]
+CID_Q = 16  # reactive power of constant current loads at rated voltage (MVAr), part of QD
+CZD_Q = 17  # reactive power of constant impedance loads at rated voltage (MVAr), part of QD
 
 BUS_COLS = 18
