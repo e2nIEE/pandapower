@@ -8,7 +8,7 @@ from typing import Literal
 import numpy as np
 from scipy.sparse.linalg import factorized
 
-from pandapower.auxiliary import _add_auxiliary_elements, _add_ppc_options, _add_sc_options, _clean_up
+from pandapower.auxiliary import _add_ppc_options, _add_sc_options, _clean_up
 from pandapower.network import pandapowerNet
 from pandapower.pd2ppc_zero import _pd2ppc_zero
 from pandapower.pypower.idx_brch_sc import K_ST
@@ -254,7 +254,6 @@ def _calc_sc_1ph(net: pandapowerNet, bus):
     """
     calculation method for single phase to ground short-circuit currents
     """
-    _add_auxiliary_elements(net)
     # pos. seq bus impedance
     ppc, ppci = _init_ppc(net)
     # Create k updated ppci
