@@ -28,6 +28,7 @@ from pandapower.create import (
     create_impedance,
     create_line,
     create_line_from_parameters,
+    create_lines,
     create_load,
     create_poly_cost,
     create_sgen,
@@ -870,6 +871,30 @@ def test_zip_loads_with_voltage_angles():
     runpp(net)
 
     assert np.allclose(net.res_load.values, res_load.values)
+
+
+@pytest.mark.parametrize(
+    "case, check_connectivity",
+    [("bus_out_of_service", True), ("unsupplied_bus", True), ("unsupplied_bus", False)],
+)
+def test_zip_loads_at_unsupplied_bus(case, check_connectivity):
+    # loads at out-of-service or unsupplied buses consume nothing, as without voltage-dependent loads (no NaN)
+    net = pandapowerNet(name="test_zip_loads_at_unsupplied_bus")
+    b1, b2, b3 = create_buses(net, 3, vn_kv=20.0)
+    create_ext_grid(net, b1)
+    create_lines(net, [b1], [b2], 1.0, {"r_ohm_per_km": 1.0, "x_ohm_per_km": 2.0, "c_nf_per_km": 0.0, "max_i_ka": 1.0})
+    if case == "bus_out_of_service":
+        net.bus.at[b3, "in_service"] = False
+    create_load(net, b2, p_mw=1.0, q_mvar=0.5, const_z_p_percent=50)
+    create_load(net, b3, p_mw=1.0, q_mvar=0.5, const_i_p_percent=30, const_z_q_percent=40)
+    create_load(net, b3, p_mw=1.0, q_mvar=0.5)
+    runpp(net, check_connectivity=check_connectivity)
+
+    assert np.all(net.res_load.loc[[1, 2], ["p_mw", "q_mvar"]].values == 0)
+    assert not net.res_load.loc[0, ["p_mw", "q_mvar"]].isna().any()
+    if case == "unsupplied_bus":
+        assert net.res_bus.p_mw.at[b3] == 0
+        assert net.res_bus.q_mvar.at[b3] == 0
 
 
 def test_zip_loads_out_of_service():

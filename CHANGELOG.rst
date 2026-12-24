@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``res_load`` and ``res_bus`` with ``voltage_depend_loads=True``: loads at out-of-service or unsupplied buses and these buses had ``NaN`` as result (also constant-power loads, as soon as one load of the network has ZIP shares), so time series outputs contained ``NaN`` and ``res_load.p_mw.sum()`` silently left these loads out. They now consume nothing, as without voltage-dependent loads with ``check_connectivity=True``
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

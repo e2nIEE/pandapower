@@ -156,11 +156,11 @@ def write_voltage_dependend_load_results(net: pandapowerNet, p, q, b):
 
     _is_elements = net["_is_elements"]
 
-    # load_is = [1 if x else np.nan for x in _is_elements["load"]]
-    load_is = _is_elements["load"]
     scaling = load_df["scaling"].values
     bus_lookup = net["_pd2ppc_lookups"]["bus"]
     lidx = bus_lookup[load_df["bus"].values]
+    # loads at out-of-service or unsupplied buses have no voltage (NaN) and consume nothing
+    load_is = _is_elements["load"] & (net["_ppc"]["bus"][lidx, BUS_TYPE] != NONE)
 
     cz_p = load_df["const_z_p_percent"].values / 100.0
     ci_p = load_df["const_i_p_percent"].values / 100.0
@@ -182,7 +182,7 @@ def write_voltage_dependend_load_results(net: pandapowerNet, p, q, b):
     b = np.hstack([b, load_df["bus"].values])
 
     # constant impedance and constant current
-    vm_l = net["_ppc"]["bus"][lidx, 7]
+    vm_l = np.where(load_is, net["_ppc"]["bus"][lidx, VM], 0.0)
     volt_depend_p = ci_p * vm_l + cz_p * vm_l**2
     pl = load_df["p_mw"].values * scaling * load_is * volt_depend_p
     net["res_load"]["p_mw"] += pl
