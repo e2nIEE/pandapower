@@ -99,6 +99,7 @@ class TimeSeriesRunpp:
             self.ref,
             self.ref_gens,
             Ibus=self.Ibus,
+            voltage_depend_loads=options["voltage_depend_loads"],
         )
 
         self.ppci["bus"] = bus

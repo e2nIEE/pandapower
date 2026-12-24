@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] power flow with ``voltage_depend_loads=True`` (``nr``, ``iwamoto_nr``, ``bfsw``): the results of ``ext_grid`` and of ``gen`` contained the loads at their bus at rated voltage instead of at the solved voltage, so ``res_ext_grid`` / ``res_gen`` disagreed with ``res_load`` and the line flows if a ZIP load is connected to a slack or PV bus that is not at 1.0 p.u. (e.g. 82 kW for a 1 MW constant-impedance load at an ext_grid with 1.04 p.u.), also for networks with only a slack bus
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

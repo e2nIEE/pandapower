@@ -187,7 +187,7 @@ def _run_pf_algorithm(ppci, options, **kwargs):
             and len(ppci["vsc"]) == 0
         ):
             # ommission not correct if distributed slack is used or facts devices are present
-            result = _bypass_pf_and_set_results(ppci)
+            result = _bypass_pf_and_set_results(ppci, options)
         elif algorithm == "bfsw":  # forward/backward sweep power flow algorithm
             result = _run_bfswpf(ppci, options, **kwargs)
         elif algorithm in ["nr", "iwamoto_nr"]:
@@ -231,11 +231,27 @@ def _ppci_to_net(result, net):
         calculate_transformer_temperatures(net, dt_minutes=dt_minutes_from_options(net["_options"]))
 
 
-def _bypass_pf_and_set_results(ppci):
+def _bypass_pf_and_set_results(ppci, options):
     Ybus, Yf, Yt = makeYbus_pypower(ppci["baseMVA"], ppci["bus"], ppci["branch"])
     baseMVA, bus, gen, branch, svc, tcsc, ssc, vsc, ref, *_, ref_gens = _get_pf_variables_from_ppci(ppci)
     V = ppci["bus"][:, VM]
-    bus, gen, branch = pfsoln_pypower(baseMVA, bus, gen, branch, svc, tcsc, ssc, vsc, Ybus, Yf, Yt, V, ref, ref_gens)
+    bus, gen, branch = pfsoln_pypower(
+        baseMVA,
+        bus,
+        gen,
+        branch,
+        svc,
+        tcsc,
+        ssc,
+        vsc,
+        Ybus,
+        Yf,
+        Yt,
+        V,
+        ref,
+        ref_gens,
+        voltage_depend_loads=options["voltage_depend_loads"],
+    )
     ppci["bus"], ppci["gen"], ppci["branch"] = bus, gen, branch
     ppci["success"] = True
     ppci["iterations"] = 1
