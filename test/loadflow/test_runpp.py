@@ -848,6 +848,26 @@ def test_zip_loads_pf_algorithms():
         assert np.allclose(va_nr.values, va_alg.values, rtol=1e-4)
 
 
+@pytest.mark.parametrize(
+    "algorithm, shares, logged",
+    [
+        ("gs", {"const_i_p_percent": 40}, True),
+        ("gs", {"const_i_q_percent": 40}, True),
+        ("fdbx", {"const_z_p_percent": 40}, True),
+        ("iwamoto_nr", {"const_i_p_percent": 40, "const_z_q_percent": 40}, False),
+        ("bfsw", {"const_i_p_percent": 40}, False),
+    ],
+)
+def test_zip_loads_unsupported_algorithm_message(caplog, algorithm, shares, logged):
+    # the message must name the algorithms that ignore constant-current and constant-impedance loads, and only those
+    net = four_loads_with_branches_out()
+    for column, value in shares.items():
+        net.load[column] = value
+    with caplog.at_level(logging.ERROR, logger="pandapower.powerflow"):
+        runpp(net, algorithm=algorithm, max_iteration=10000)
+    assert ("does not support voltage depend loads" in caplog.text) == logged
+
+
 def test_zip_loads_with_voltage_angles():
     net = pandapowerNet(name="test_zip_loads_with_voltage_angles")
     b1 = create_bus(net, vn_kv=1.0)
