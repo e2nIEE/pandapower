@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``calc_sc`` raised ``AttributeError`` or ``KeyError`` for a net with an out-of-service dcline, and ``fault="1ph"`` added the auxiliary dcline generators twice, so that two of them stayed in ``net.gen`` (#3369, finding 6)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

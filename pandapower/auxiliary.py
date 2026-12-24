@@ -1278,8 +1278,9 @@ def _clean_up(net: pandapowerNet, res: bool = True) -> None:
     if len(net["dcline"]) > 0:
         dc_gens = net.gen.index[(len(net.gen) - len(net.dcline) * 2) :]
         net.gen = net.gen.drop(dc_gens)
-        if res:
-            net.res_gen = net.res_gen.drop(dc_gens)
+        if res and "res_gen" in net:
+            # calculations without generator results, e.g. short circuit, have no rows to drop
+            net.res_gen = net.res_gen.drop(dc_gens, errors="ignore")
 
     if len(net["vsc_stacked"]) > 0:
         # remove vsc's which were only created for the vsc_stacked's
