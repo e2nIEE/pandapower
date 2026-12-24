@@ -408,7 +408,7 @@ def _get_trafo_results_3ph(net: pandapowerNet, ppc1, ppc2, I012_f, V012_f, I012_
         ld_trafo = ld_trafo * np.sqrt(3) / trafo_df["sn_mva"].values * 100.0
     elif trafo_loading == "power":
         ld_trafo = np.maximum.reduce([np.abs(Sabc_hv), np.abs(Sabc_lv)])
-        ld_trafo = ld_trafo / net["trafo"]["sn_mva"].values[:, np.newaxis] * 3.0 * 100.0
+        ld_trafo = ld_trafo / net["trafo"]["sn_mva"].values * 3.0 * 100.0
     else:
         raise ValueError(f"Unknown transformer loading parameter {trafo_loading} - choose 'current' or 'power'")
     if any(net["trafo"]["df"].values <= 0):
