@@ -1309,5 +1309,42 @@ def test_z_switch(numba):
     assert pytest.approx(net_zero_z_switch.res_bus.vm_pu.at[0], abs=1e-9) == net_zero_z_switch.res_bus.vm_pu.at[2]
 
 
+@pytest.mark.parametrize("n_trafos", [2, 3, 4])
+def test_trafo_loading_power_uses_rating_of_each_trafo(n_trafos):
+    net = pandapowerNet(name="test_trafo_loading_power")
+    hv_bus = create_bus(net, vn_kv=20.0)
+    add_zero_impedance_parameters(net)
+    create_ext_grid(net, hv_bus, s_sc_max_mva=1000, rx_max=0.1, x0x_max=1.0, r0x0_max=0.1)
+    for i in range(n_trafos):
+        lv_bus = create_bus(net, vn_kv=0.4)
+        create_transformer_from_parameters(
+            net,
+            hv_bus,
+            lv_bus,
+            sn_mva=0.4 * (i + 1),
+            vn_hv_kv=20.0,
+            vn_lv_kv=0.4,
+            vk_percent=6.0,
+            vkr_percent=1.425,
+            pfe_kw=1.35,
+            i0_percent=0.3375,
+            vector_group="Dyn",
+            vk0_percent=6.0,
+            vkr0_percent=1.425,
+            mag0_percent=100.0,
+            mag0_rx=0.0,
+            si0_hv_partial=0.9,
+        )
+        create_asymmetric_load(net, lv_bus, p_a_mw=0.05, p_b_mw=0.03, p_c_mw=0.02)
+
+    runpp_3ph(net, trafo_loading="power")
+
+    res = net.res_trafo_3ph
+    s_max = np.maximum.reduce(
+        [np.hypot(res[f"p_{ph}_{side}_mw"], res[f"q_{ph}_{side}_mvar"]) for ph in "abc" for side in ("hv", "lv")]
+    )
+    assert np.allclose(res.loading_percent, 3 * s_max / net.trafo.sn_mva.values * 100)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-xs"])
