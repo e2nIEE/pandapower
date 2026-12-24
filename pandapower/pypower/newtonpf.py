@@ -885,6 +885,9 @@ def newtonpf(Ybus, Sbus, V0, ref, pv, pq, ppci, options, makeYbus=None):
     # print("P to:", St.real)
     # print("Sbus:", Sbus.real)
 
+    # distributed slack: active power (MW) that each bus takes over from the slack, needed for the xward results
+    ppci["internal"]["slack_mw"] = slack_weights * slack * baseMVA if dist_slack else None
+
     # because we now have updates of the Ybus matrices due to TDPF, SVC, TCSC, SSC,
     # we are interested in storing them for later use:
     ppci["internal"]["Ybus"] = Ybus
