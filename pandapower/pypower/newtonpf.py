@@ -460,7 +460,9 @@ def newtonpf(Ybus, Sbus, V0, ref, pv, pq, ppci, options, makeYbus=None):
     # make initial guess for the slack
     slack = (gen[:, PG].sum() - bus[:, PD].sum()) / baseMVA
 
-    # evaluate F(x0)
+    # evaluate F(x0), with the voltage-dependent loads at the initial voltage (as in the iterations below)
+    if voltage_depend_loads:
+        Sbus = makeSbus(baseMVA, bus, gen, vm=Vm)
     any_facts_controllable = num_facts_controllable > 0
     F = _evaluate_Fx(
         Ybus + Ybus_svc + Ybus_tcsc + Ybus_ssc + Ybus_vsc, V, Sbus, ref, pv, pq, slack_weights, dist_slack, slack
