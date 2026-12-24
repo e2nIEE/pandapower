@@ -651,14 +651,19 @@ def _from_ppc_gencost(net: pandapowerNet, ppc, gen_lookup, check=True):
 
 
 def _validate_diff_res(diff_res, max_diff_values):
-    val = True
-    for et_val in ["gen_q_mvar", "branch_p_mw", "branch_q_mvar", "gen_p_mw", "bus_va_degree", "bus_vm_pu"]:
-        if max_diff_values[et_val] is not None:
-            et = et_val.split("_")[0]
-            log_key = et if et != "gen" else "gen_p" if "p" in et_val else "gen_q_sum_per_bus"
-            i_col = _log_dict(log_key)[0]
-            val &= bool(np.max(abs(diff_res[log_key][:, i_col])) < max_diff_values[et_val])
-    return val
+    quantities = (
+        ("bus_vm_pu", "bus", 0),
+        ("bus_va_degree", "bus", 1),
+        ("branch_p_mw", "branch", (0, 2)),
+        ("branch_q_mvar", "branch", (1, 3)),
+        ("gen_p_mw", "gen_p", 0),
+        ("gen_q_mvar", "gen_q_sum_per_bus", 0),
+    )
+    return all(
+        bool(np.max(abs(diff_res[result][:, columns])) < max_diff_values[quantity])
+        for quantity, result, columns in quantities
+        if max_diff_values[quantity] is not None
+    )
 
 
 def _gen_q_per_bus_sum(q_array, ppc):
