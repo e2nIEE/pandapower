@@ -16,6 +16,7 @@ from pandapower.create import (
     create_ext_grid,
     create_gen,
     create_line_from_parameters,
+    create_lines,
     create_load,
     create_shunt,
     create_xward,
@@ -25,6 +26,7 @@ from pandapower.networks.create_examples import example_multivoltage
 from pandapower.networks.power_system_test_cases import case9, case2848rte
 from pandapower.pypower.idx_brch import PF
 from pandapower.pypower.idx_bus import PD, VM
+from pandapower.pypower.idx_bus import SL_FAC as SL_FAC_BUS
 from pandapower.run import runpp, set_user_pf_options
 from pandapower.toolbox.element_selection import get_connected_elements_dict
 from test.helper_functions import assert_res_equal
@@ -374,6 +376,36 @@ def test_xward_gen_same_bus():
     create_xward(net, 2, 200, 20, 10, 1, 0.02, 0.2, 1, slack_weight=4)
     with pytest.raises(NotImplementedError):
         runpp(net, distributed_slack=True)
+
+
+@pytest.mark.parametrize(
+    "case", ["two_xwards_at_one_bus", "descending_bus_order", "non_consecutive_bus_index", "one_based_bus_index"]
+)
+def test_xward_slack_weights_at_buses(case):
+    # the slack weight of each xward belongs to its own bus. Before, two xwards at one bus or a bus index that is not
+    # 0, 1, 2, ... (even 1, 2, 3) raised an IndexError, and xwards with buses in descending order exchanged weights
+    net = pandapowerNet(name="test_xward_slack_weights_at_buses", sn_mva=5.0)
+    b1, b2, b3 = create_buses(
+        net, 3, 20.0, index={"non_consecutive_bus_index": [5, 17, 3], "one_based_bus_index": [1, 2, 3]}.get(case)
+    )
+    create_ext_grid(net, b1, slack_weight=1.0)
+    for bus in (b2, b3):
+        create_lines(
+            net, [b1], [bus], 1.0, {"r_ohm_per_km": 1.0, "x_ohm_per_km": 2.0, "c_nf_per_km": 0.0, "max_i_ka": 1.0}
+        )
+    if case == "two_xwards_at_one_bus":
+        create_xward(net, b2, 1.0, 0.2, 0.0, 0.0, 0.2, 2.0, 1.01, slack_weight=2.0)
+        create_xward(net, b2, 0.5, 0.1, 0.0, 0.0, 0.1, 1.0, 1.0, slack_weight=1.0)
+        expected = {b1: 0.25, b2: 0.75, b3: 0.0}
+    else:
+        create_xward(net, b3, 1.0, 0.2, 0.0, 0.0, 0.2, 2.0, 1.01, slack_weight=3.0)
+        create_xward(net, b2, 0.5, 0.1, 0.0, 0.0, 0.1, 1.0, 1.0, slack_weight=1.0)
+        expected = {b1: 0.2, b2: 0.2, b3: 0.6}
+    runpp(net, distributed_slack=True)
+
+    assert net.converged
+    for bus, weight in expected.items():
+        assert np.isclose(net._ppc["bus"][net._pd2ppc_lookups["bus"][bus], SL_FAC_BUS], weight, rtol=0, atol=1e-12)
 
 
 def test_separate_zones():

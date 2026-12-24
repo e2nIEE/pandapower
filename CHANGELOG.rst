@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``distributed_slack=True`` with xwards: the slack weights of the xwards were assigned to the sorted and de-duplicated list of their buses, so two xwards with slack weight at one bus or bus indices that differ from the ppc bus indices (even 1, 2, 3, ...) raised an ``IndexError``, and xwards whose buses are not in ascending order exchanged their weights
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

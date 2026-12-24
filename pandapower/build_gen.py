@@ -468,9 +468,10 @@ def _different_values_at_one_bus(buses, values):
 
 
 def _gen_xward_mask(net: pandapowerNet, ppc):
-    gen_mask = ~np.isin(ppc["gen"][:, GEN_BUS], net["_pd2ppc_lookups"].get("aux", {}).get("xward", []))
-    xward_mask = np.isin(ppc["gen"][:, GEN_BUS], net["_pd2ppc_lookups"].get("aux", {}).get("xward", []))
-    return gen_mask, xward_mask
+    # the auxiliary buses of the xwards are pandapower bus indices, GEN_BUS holds ppc bus indices
+    aux_buses = np.asarray(net["_pd2ppc_lookups"].get("aux", {}).get("xward", []), dtype=np.int64)
+    xward_mask = np.isin(ppc["gen"][:, GEN_BUS], net["_pd2ppc_lookups"]["bus"][aux_buses])
+    return ~xward_mask, xward_mask
 
 
 def _get_xward_pq_buses(net: pandapowerNet, ppc):
@@ -481,9 +482,9 @@ def _get_xward_pq_buses(net: pandapowerNet, ppc):
         f, t = ft
         xward_pq_buses = ppc["branch"][f:t, F_BUS].real.astype(np.int64)
         xward_pv_buses = ppc["branch"][f:t, T_BUS].real.astype(np.int64)
-        # ignore the xward buses of xward elements that are out of service
-        xward_pq_buses = np.setdiff1d(xward_pq_buses, xward_pq_buses[ppc["bus"][xward_pv_buses, BUS_TYPE] == NONE])
-        return xward_pq_buses
+        # ignore the xward buses of xward elements that are out of service. One entry per xward in the order of the
+        # xward gens in ppc["gen"], as the slack weights of the xward gens are assigned to these buses
+        return xward_pq_buses[ppc["bus"][xward_pv_buses, BUS_TYPE] != NONE]
     else:
         return np.array([], dtype=np.int64)
 
