@@ -38,7 +38,7 @@ def from_jao(
     The data are available at the website
     `JAO Static Grid Model <https://www.jao.eu/static-grid-model>`_ (November 2024).
     There, a map is provided to get an fine overview of the geographical extent and the scope of
-    the data. These inlcude information about European (Core) lines, tielines, and transformers.
+    the data. These include information about European (Core) lines, tielines, and transformers.
 
     **Limitations:**
     No information is available on load or generation.

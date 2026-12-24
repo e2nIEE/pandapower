@@ -290,5 +290,5 @@ texinfo_documents = [
 # How to display URL addresses: 'footnote', 'no', or 'inline'.
 # texinfo_show_urls = 'footnote'
 
-# Additional magic lines (beacuse of: https://github.com/phn/pytpm/issues/3)
+# Additional magic lines (because of: https://github.com/phn/pytpm/issues/3)
 numpydoc_show_class_members = False

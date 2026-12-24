@@ -97,7 +97,7 @@ def add_column_from_element_to_elements(
             elements with the columns "element" and "element_type" or "et" are considered (these are currently
             "measurement" and "switch").
         continue_on_missing_column (bool, True): If False, a error will be raised in case of an element table has no
-            column 'column' although this element is refered in 'elements'. E.g. 'measurement' is in 'elements' and in
+            column 'column' although this element is referred in 'elements'. E.g. 'measurement' is in 'elements' and in
             net.measurement is a trafo measurement but in net.trafo there is no column 'name' although column=='name'
             in this case :func:`continue_on_missing_column` acts.
 

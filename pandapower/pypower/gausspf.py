@@ -89,7 +89,7 @@ def gausspf(Ybus, Sbus, V0, ref, pv, pq, ppopt=None):
                 V[k] = V[k] + tmp.item()
             V[pv] = Vm[pv] * V[pv] / abs(V[pv])
 
-        ## evalute F(x)
+        ## evaluate F(x)
         mis = V * conj(Ybus * V) - Sbus
         F = r_[mis[pv].real, mis[pq].real, mis[pq].imag]
 

@@ -1166,15 +1166,15 @@ def replace_zero_branches_with_switches(
         zero_length: whether zero length lines will be affected
         zero_impedance: whether zero impedance branches will be affected
         in_service_only: whether the branches that are not in service will be affected
-        drop_affected: wheter the affected branch elements are dropped
-        min_length_km: threshhold for line length for a line to be considered zero line
-        min_r_ohm_per_km: threshhold for line R' value for a line to be considered zero line
-        min_x_ohm_per_km: threshhold for line X' value for a line to be considered zero line
-        min_c_nf_per_km: threshhold for line C' for a line to be considered zero line
-        min_rft_pu: threshhold for R from-to value for impedance to be considered zero impedance
-        min_xft_pu: threshhold for X from-to value for impedance to be considered zero impedance
-        min_rtf_pu: threshhold for R to-from value for impedance to be considered zero impedance
-        min_xtf_pu: threshhold for X to-from value for impedance to be considered zero impedance
+        drop_affected: whether the affected branch elements are dropped
+        min_length_km: threshold for line length for a line to be considered zero line
+        min_r_ohm_per_km: threshold for line R' value for a line to be considered zero line
+        min_x_ohm_per_km: threshold for line X' value for a line to be considered zero line
+        min_c_nf_per_km: threshold for line C' for a line to be considered zero line
+        min_rft_pu: threshold for R from-to value for impedance to be considered zero impedance
+        min_xft_pu: threshold for X from-to value for impedance to be considered zero impedance
+        min_rtf_pu: threshold for R to-from value for impedance to be considered zero impedance
+        min_xtf_pu: threshold for X to-from value for impedance to be considered zero impedance
     """
 
     if not isinstance(elements, tuple):
@@ -1492,7 +1492,7 @@ def replace_gen_by_ext_grid(
         gens: indices of generators which should be replaced
         ext_grid_indices: required indices of new external grids
         cols_to_keep: list of column names which should be kept while replacing gens. If None these columns are kept if
-            values exist: "max_p_mw", "min_p_mw", "max_q_mvar", "min_q_mvar". These columns are alway set:
+            values exist: "max_p_mw", "min_p_mw", "max_q_mvar", "min_q_mvar". These columns are always set:
             "bus", "vm_pu", "va_degree", "name", "in_service"
         add_cols_to_keep: list of column names which should be added to 'cols_to_keep' to be kept while replacing gens.
     """

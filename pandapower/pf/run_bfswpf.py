@@ -275,7 +275,7 @@ def _bfswpf(DLF, bus, gen, branch, baseMVA, Ybus, Sbus, V0, ref, pv, pq, buses_o
             pvi = pv - norefs  # internal PV buses indices, assuming reference node is always 0
 
             Vmis = (np.abs(gen[gen_pv, VG])) ** 2 - (np.abs(V[pv])) ** 2
-            # TODO improve getting values from sparse DLF matrix - DLF[pvi, pvi] is unefficient
+            # TODO improve getting values from sparse DLF matrix - DLF[pvi, pvi] is inefficient
             dQ = (Vmis / (2 * DLF[pvi, pvi].A1.imag)).flatten()
 
             gen[gen_pv, QG] += dQ

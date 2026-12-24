@@ -30,7 +30,7 @@ def _get_branch_results(net: pandapowerNet, ppc, bus_lookup_aranged, pq_buses, s
     Parameters:
         net: pandapower net
         ppc (np.array): ppc structure
-        bus_lookup_aranged: consecutive aranged bus lookup
+        bus_lookup_aranged: consecutive arranged bus lookup
         pq_buses: the PQ type buses in ppc
         suffix (str, None): a suffix like "_sc" to write to res_line_sc for example (short circuit)
     """

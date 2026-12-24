@@ -91,7 +91,7 @@ def fdpf(Ybus, Sbus, V0, Bp, Bpp, ref, pv, pq, ppopt=None):
         Va[pvpq] = Va[pvpq] + dVa
         V = Vm * exp(1j * Va)
 
-        ## evalute mismatch
+        ## evaluate mismatch
         mis = (V * conj(Ybus * V) - Sbus) / Vm
         P = mis[pvpq].real
         Q = mis[pq].imag
@@ -116,7 +116,7 @@ def fdpf(Ybus, Sbus, V0, Bp, Bpp, ref, pv, pq, ppopt=None):
         Vm[pq] = Vm[pq] + dVm
         V = Vm * exp(1j * Va)
 
-        ## evalute mismatch
+        ## evaluate mismatch
         mis = (V * conj(Ybus * V) - Sbus) / Vm
         P = mis[pvpq].real
         Q = mis[pq].imag

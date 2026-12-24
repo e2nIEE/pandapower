@@ -100,7 +100,7 @@ class Diagnostic:
 
         Parameters:
              net: the network to run the registerd diagnostic functions on
-             report_style: style of the report, that gets ouput in the console
+             report_style: style of the report, that gets output in the console
                   - 'detailled': full report with high level of additional descriptions
                   - 'compact'  : more compact report, containing essential information only
                   - 'None'     : no report

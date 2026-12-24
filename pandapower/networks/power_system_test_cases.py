@@ -718,7 +718,7 @@ def GBnetwork(**kwargs):
     `W. A. Bukhsh, Ken McKinnon, Network data of real transmission networks, April 2013
     <https://webhomes.maths.ed.ac.uk/OptEnergy/NetworkData/fullGB/>`__.
     This data represents detailed model of electricity transmission network of Great Britian (GB).
-    It consists of 2224 nodes, 3207 branches and 394 generators. This data is obtained from publically available data on
+    It consists of 2224 nodes, 3207 branches and 394 generators. This data is obtained from publicly available data on
     National grid website. The data was originally pointing out by Manolis Belivanis, University of Strathclyde.
 
     Returns:

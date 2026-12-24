@@ -29,7 +29,7 @@ def gen_Ybus(Yf_x, Yt_x, Ysh, col_Y, f, t, f_sort, t_sort, nb, nl, r_nl):  # pra
     alloc_size = nl * 2 + nb
     Yx = np.empty(alloc_size, dtype=np.complex128)  # data
     Yp = np.zeros(nb + 1, dtype=np.int64)  # row pointer
-    Yj = np.empty(alloc_size, dtype=np.int64)  # colum indices
+    Yj = np.empty(alloc_size, dtype=np.int64)  # column indices
 
     # index iterators
     # a = iterator of f, b = iterator of t, curRow = current Row
