@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``runpp`` (and ``calc_sc`` with ``use_pre_fault_voltage``) dropped a "Ratio" tap changer at the star point of a three-winding transformer if ``tap_step_degree`` was NaN, the default of ``create_transformer3w_from_parameters``. A NaN ``tap_step_degree`` is now 0 degree, as for a tap changer at the terminals (#3368)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
