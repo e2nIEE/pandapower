@@ -149,7 +149,7 @@ from pandapower.pypower.idx_vsc import (
     VSC_VALUE_DC,
     VSC_X,
 )
-from pandapower.pypower.make_s_bus import makeSbus
+from pandapower.pypower.make_s_bus import _get_dSload_dVm, makeSbus
 
 
 def newtonpf(Ybus, Sbus, V0, ref, pv, pq, ppci, options, makeYbus=None):
@@ -595,6 +595,15 @@ def newtonpf(Ybus, Sbus, V0, ref, pv, pq, ppci, options, makeYbus=None):
             slack_weights,
             dist_slack,
         )
+
+        if voltage_depend_loads and npq:
+            # the voltage-dependent loads are part of F (Sbus = generation - load), so their derivative with
+            # respect to the voltage magnitude belongs to the P and Q rows of the pq buses
+            dS_dVm = _get_dSload_dVm(bus[pq], Vm[pq]) / baseMVA
+            rows = arange(npq)
+            J = J + csr_matrix(
+                (r_[dS_dVm.real, dS_dVm.imag], (r_[j3 + rows, j5 + rows], r_[j5 + rows, j5 + rows])), shape=J.shape
+            )
 
         if tdpf:
             # p.u. values for T, a1, a2, I, S

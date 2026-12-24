@@ -1113,6 +1113,55 @@ def test_zip_loads_zero_nominal_bus_demand():
     assert net.res_bus.vm_pu.at[b2] < 1.04
 
 
+@pytest.mark.parametrize("numba", [False, True])
+def test_zip_loads_newton_iterations_as_shunts(numba):
+    # constant-impedance loads are shunts: with their derivative in the Jacobian, Newton-Raphson takes the same
+    # steps as for the equivalent shunts (before: 8 instead of 4 iterations)
+    net = case118()
+    net.load["const_z_p_percent"] = 100.0
+    net.load["const_z_q_percent"] = 100.0
+    runpp(net, numba=numba, init="flat", tolerance=1e-9)
+
+    net_shunt = case118()
+    for load in net_shunt.load.itertuples():
+        create_shunt(net_shunt, load.bus, p_mw=load.p_mw * load.scaling, q_mvar=load.q_mvar * load.scaling)
+    net_shunt.load["in_service"] = False
+    runpp(net_shunt, numba=numba, init="flat", tolerance=1e-9)
+
+    assert net._ppc["iterations"] == net_shunt._ppc["iterations"]
+    assert np.allclose(net.res_bus.vm_pu, net_shunt.res_bus.vm_pu, rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("numba", [False, True])
+@pytest.mark.parametrize("distributed_slack", [False, True])
+def test_zip_loads_jacobian(numba, distributed_slack):
+    # compares the Jacobian with central differences of the mismatch of the line equation (adapted from the
+    # prototype for #3187 by ingijy)
+    net = pandapowerNet(name="test_zip_loads_jacobian", sn_mva=5.0)
+    b1, b2 = create_buses(net, 2, vn_kv=20.0)
+    create_ext_grid(net, b1, vm_pu=1.04)
+    create_lines(net, [b1], [b2], 1.0, {"r_ohm_per_km": 1.0, "x_ohm_per_km": 2.0, "c_nf_per_km": 0.0, "max_i_ka": 1.0})
+    create_load(net, b2, p_mw=2.0, q_mvar=0.8, const_i_p_percent=100, const_z_q_percent=100)
+    create_sgen(net, b2, p_mw=1.0, q_mvar=0.4)
+    runpp(net, numba=numba, distributed_slack=distributed_slack, v_debug=True, init="flat", tolerance=1e-10)
+    # the stored Jacobian is the one of the last Newton step, at the voltage before that step
+    internal = net._ppc["internal"]
+    vm, va = internal["Vm_it"][1, -2], internal["Va_it"][1, -2]
+
+    def mismatch(x):
+        v = x[-1] * np.exp(1j * x[-2])
+        i_line = (v - 1.04) * 20**2 / (1 + 2j)  # kA * kV = MVA at 20 kV, impedance 1 + 2j ohm
+        s = (v * np.conj(i_line) + 2 * abs(v) + 0.8j * abs(v) ** 2 - (1 + 0.4j)) / net.sn_mva
+        if distributed_slack:
+            return np.array([x[0] - 1.04 * i_line.real / net.sn_mva, s.real, s.imag])
+        return np.array([s.real, s.imag])
+
+    x = np.array([0.0, va, vm] if distributed_slack else [va, vm])
+    h = 1e-6
+    numeric = np.column_stack([(mismatch(x + d) - mismatch(x - d)) / (2 * h) for d in h * np.eye(len(x))])
+    assert np.allclose(internal["J"].toarray(), numeric, rtol=0, atol=1e-6)
+
+
 def test_xward_buses():
     """
     Issue: xward elements create dummy buses for the load flow, that are cleaned up afterwards.

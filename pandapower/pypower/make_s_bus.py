@@ -32,6 +32,11 @@ def _get_Sload(bus, vm):
     return S_load
 
 
+def _get_dSload_dVm(bus, vm):
+    """Derivative of the voltage-dependent load of _get_Sload with respect to vm (MW / MVAr per p.u.)."""
+    return bus[:, CID_P] + 2 * vm * bus[:, CZD_P] + 1j * (bus[:, CID_Q] + 2 * vm * bus[:, CZD_Q])
+
+
 def _get_Cg(gen_on, bus):
     gbus = gen_on[:, GEN_BUS]  ## what buses are they at?
 
