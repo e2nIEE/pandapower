@@ -141,7 +141,7 @@ class InvalidValues(DiagnosticFunction[pandapowerNet, dict[str, Any]]):
 
         # Contains all element attributes that are necessary to initiate a power flow calculation.
         # There's a tuple with the structure (attribute_name, input type restriction)
-        # for each attribute according to pandapower data structure documantation
+        # for each attribute according to pandapower data structure documentation
         # (see also type_checks function)
 
         important_values = {

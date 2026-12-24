@@ -358,7 +358,7 @@ def create_cigre_network_mv(with_der: bool | str = False) -> pandapowerNet:
     create_load_from_cosphi(net_cigre_mv, buses[12], 0.04, 0.85, "underexcited", name="Load CI13")
     create_load_from_cosphi(net_cigre_mv, buses[13], 0.390, 0.85, "underexcited", name="Load CI14")
 
-    # Optional distributed energy recources
+    # Optional distributed energy resources
     if with_der in ["pv_wind", "all"]:
         create_sgen(net_cigre_mv, buses[2], 0.02, q_mvar=0, sn_mva=0.02, name="PV 3", type="PV")
         create_sgen(net_cigre_mv, buses[3], 0.020, q_mvar=0, sn_mva=0.02, name="PV 4", type="PV")

@@ -10,7 +10,7 @@ A `tutorial <https://github.com/e2nIEE/pandapower/blob/develop/tutorials/cim2pp.
 
 Setup
 -----
-Install the needed dependancies with: ::
+Install the needed dependencies with: ::
 
     pip install pandapower[converter]
 

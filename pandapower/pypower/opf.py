@@ -123,7 +123,7 @@ def opf(ppc, ppopt):
         - C{lin}
             - C{mu}     shadow prices on linear constraints, by named block
                 - C{l}  lower bounds
-                    - C{Pmis}   real power mistmatch equations (DC only)
+                    - C{Pmis}   real power mismatch equations (DC only)
                     - C{Pf}     flow limits at "from" end of branches (DC only)
                     - C{Pt}     flow limits at "to" end of branches (DC only)
                     - C{PQh}    upper portion of gen PQ-capability curve(AC only)

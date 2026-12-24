@@ -106,13 +106,13 @@ def create_passive_external_net_for_ward_admittance(
     Keyword Args:
         passed to runpp_fct
     """
-    # --- replace power injection in external net by shunts to creat a passiv network
+    # --- replace power injection in external net by shunts to create a passive network
     v_m = net.res_bus.vm_pu[all_external_buses].values
     current_injections = (
         net.res_bus.p_mw[all_external_buses].values - 1j * net.res_bus.q_mvar[all_external_buses].values
     )
     shunt_params = list(current_injections / v_m**2)
-    # creats shunts
+    # creates shunts
     for i in range(len(all_external_buses)):
         if abs(np.nan_to_num(shunt_params[i])) != 0:
             create_shunt(net, all_external_buses[i], -shunt_params[i].imag, shunt_params[i].real)

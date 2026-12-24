@@ -209,7 +209,7 @@ class pandapowerNet(ADict):
         name: Network name
         f_hz: power system frequency in hertz, default: 50.
         sn_mva: reference apparent power for per unit system, default: 1.
-        add_stdtypes: Includes standard types to net, dafault: True
+        add_stdtypes: Includes standard types to net, default: True
         custom_data: custom data to add to the network
 
     Example:

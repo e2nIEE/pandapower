@@ -127,7 +127,7 @@ def convert_pp_to_pm(
 
     Parameters:
         net: pandapower net
-        pm_file_path: Specifiy the filename, under which the .json file for powermodels is stored. If you
+        pm_file_path: Specify the filename, under which the .json file for powermodels is stored. If you
             want to keep the file after optimization, you should also set delete_buffer_file to False!
         correct_pm_network_data: checks if network data is correct. If not tries to correct it
         calculate_voltage_angles:

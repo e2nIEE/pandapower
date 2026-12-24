@@ -161,7 +161,7 @@ def create_sc_bus(net_copy, sc_line_id, sc_fraction):
 def calc_faults_at_full_line(
     net: pandapowerNet, line, location_step_size=0.01, start_location=0.01, end_location=1, sc_case="min"
 ):
-    # functon to create sc at full line
+    # function to create sc at full line
     i = 0
 
     fault_currents = []
@@ -217,7 +217,7 @@ def get_from_bus_info_bus_line(net: pandapowerNet, bus_idx, line_idx):
 
 
 def get_line_impedance(net: pandapowerNet, line_idx):
-    # get line impedence
+    # get line impedance
     line_length = net.line.length_km.at[line_idx]
     line_r_per_km = net.line.r_ohm_per_km.at[line_idx]
     line_x_per_km = net.line.x_ohm_per_km.at[line_idx]

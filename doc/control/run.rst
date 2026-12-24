@@ -26,7 +26,7 @@ Instead of calling runpp it is also possible to call run_control from the contro
 	run_control(net)
 
 
-By default, this will do the same as runpp with run_control=True. Calling the run_control function however gives you more flexibility to configurate
+By default, this will do the same as runpp with run_control=True. Calling the run_control function however gives you more flexibility to configure
 the controller loop simulation.
 
 .. autofunction:: pandapower.control.run_control

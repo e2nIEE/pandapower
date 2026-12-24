@@ -68,7 +68,7 @@ class BaseArea(BaseModel):
 
 
 class BasePQVArea(BaseArea):
-    """Defines functionality common for mulitple PQVArea classes."""
+    """Defines functionality common for multiple PQVArea classes."""
 
     def __init__(self, raise_merge_overlap=True):
         self.raise_merge_overlap = raise_merge_overlap
@@ -506,7 +506,7 @@ class PQArea4105(PQAreaPOLYGON):
     variant 2.
 
     Note: To be in line with the other VDE AR N standard (meaning that all values are relative to
-    p_{b,install}), the free area between the minimial reactive power requirements and the maximum
+    p_{b,install}), the free area between the minimal reactive power requirements and the maximum
     apparent power of the inverter is not modeled as 'in_area'.
     """
 

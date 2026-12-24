@@ -136,8 +136,8 @@ def get_list(individuals, number_entries: int, name_ind: str, name_ent: str) -> 
     Parameters:
         individuals (iterable): list or other iterable to adapt to the given length
         number_entries: length to which individuals shall be entended / capped
-        name_ind: Name of the individuals (only for logging pupose).
-        name_ent: Name of the entries to which the length belongs (only for logging pupose).
+        name_ind: Name of the individuals (only for logging purpose).
+        name_ent: Name of the entries to which the length belongs (only for logging purpose).
 
     Returns:
         a list of length __number_entries__ containing the (extended / capped) individuals

@@ -30,7 +30,7 @@ Table Structure
 
 .. note::
     
-    The type is provided as additional information for usage in controller or other applications based on pandapower. It is not considered in the power flow! Together with source_dc one could build a pure multi terminal DC systen. But currently such pure system will not run. A small AC system is still needed, but no connection between both systems is needed.
+    The type is provided as additional information for usage in controller or other applications based on pandapower. It is not considered in the power flow! Together with source_dc one could build a pure multi terminal DC system. But currently such pure system will not run. A small AC system is still needed, but no connection between both systems is needed.
 
 
 Electric Model

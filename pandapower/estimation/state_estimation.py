@@ -87,7 +87,7 @@ def estimate(
                 - "all": all buses with bb-switches will be fused, the same as the default behaviour in load flow
                 - None: buses with bb-switches and individual p,q measurements will be reconfigurated \
                     by auxiliary elements
-                - iterable: the iterable should contain the index of buses to be fused, the behaviour is contigous \
+                - iterable: the iterable should contain the index of buses to be fused, the behaviour is contiguous \
                     e.g. if one of the bus among the buses connected through bb switch is given, then all of them will \
                     still be fused
                     
@@ -254,7 +254,7 @@ class StateEstimation:
                 measurements identifieble "all": all buses with bb-switches will be fused, the same as the default
                 behaviour in load flow None: buses with bb-switches and individual p,q measurements will be
                 reconfigurated by auxiliary elements iterable: the iterable should contain the index of buses to be
-                fused, the behaviour is contigous e.g. if one of the bus among the buses connected through bb switch is
+                fused, the behaviour is contiguous e.g. if one of the bus among the buses connected through bb switch is
                 given, then all of them will still be fused
             algorithm:
 
@@ -343,7 +343,7 @@ class StateEstimation:
         can be called with the optional input arguments v_in_out and delta_in_out. Then, the Chi^2 test is performed
         after calling the function estimate using them as input arguments. It can also be called without these
         arguments if it is called from the same object with which estimate had been called beforehand. Then, the
-        Chi^2 test is performed for the states estimated by the funtion estimate and the result, the existence of
+        Chi^2 test is performed for the states estimated by the function estimate and the result, the existence of
         bad data, is given back as a boolean. As a optional argument the probability of a false measurement can be
         provided additionally. For bad data detection, the function perform_rn_max_test is more powerful and should
         be the function of choice. For topology error detection, however, perform_chi2_test should be used.

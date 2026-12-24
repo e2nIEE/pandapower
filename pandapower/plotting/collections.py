@@ -569,7 +569,7 @@ def create_line_collection(
         line_geodata (DataFrame, None): coordinates to use for plotting. If None, net.line["geo"] is used
         bus_geodata (DataFrame, None): coordinates to use for plotting. If None, net.bus["geo"] is used
         use_bus_geodata (bool, False): Defines whether bus or line geodata are used. If False line_geodata is used, if
-            not all lines have line geodata bus geodata is used aswell
+            not all lines have line geodata bus geodata is used as well
         infofunc (function, None): information function for the patch element
         cmap: colormap for the patch colors
         norm (matplotlib norm object, None): matplotlib norm object

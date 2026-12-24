@@ -53,7 +53,7 @@ def lf_info(net: pandapowerNet, numv=1, numi=2):  # pragma: no cover
 
 def opf_task(net: pandapowerNet, delta_pq=1e-3, keep=False, log=True):
     """
-    Collects some basic inforamtion of the optimal powerflow task und prints them.
+    Collects some basic information of the optimal powerflow task und prints them.
     """
     if keep:
         net = copy.deepcopy(net)

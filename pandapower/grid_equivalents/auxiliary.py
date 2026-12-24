@@ -206,7 +206,7 @@ def calc_zpbn_parameters(
     existing_shift_degree: bool = False,
 ):
     """
-    The function calculats the parameters for zero power balance network
+    The function calculates the parameters for zero power balance network
 
     Parameters:
         net:
@@ -324,7 +324,7 @@ def calc_zpbn_parameters(
 
 
 def _ensure_unique_boundary_bus_names(net: pandapowerNet, boundary_buses):
-    """This function ad a unique name to each bounary bus. The original
+    """This function ad a unique name to each boundary bus. The original
     boundary bus names are retained.
     """
     assert "name_equivalent" not in net.bus.columns.tolist()
@@ -458,7 +458,7 @@ def drop_and_edit_cost_functions(net: pandapowerNet, buses, drop_cost, add_origi
 def match_cost_functions_and_eq_net(net: pandapowerNet, boundary_buses, eq_type):
     """
     This function makes the element indices in poly_cost/pwl_cost and the
-    new element indecies after merging to match.
+    new element indices after merging to match.
     """
     for cost_elm in ["poly_cost", "pwl_cost"]:
         if len(net[cost_elm]):
