@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] recycled power flows (``recycle``) with ``distributed_slack=True`` and xwards: a run that rebuilt only the bus powers (``bus_pq``) or only the gens (``gen``) started from the slack power that the previous run had written to the other part, so the result of an unchanged network changed (e.g. 0.74 MW at the ext_grid); with voltage-dependent loads this also happened in runs that rebuilt nothing. Both parts are now rebuilt in every recycled run with distributed slack and xwards with slack weight
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
