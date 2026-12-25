@@ -19,7 +19,7 @@ from pandapower.pypower.idx_ssc import SSC_Q
 from pandapower.pypower.idx_svc import SVC_Q
 from pandapower.pypower.idx_tcsc import TCSC_PF, TCSC_PT, TCSC_QF, TCSC_QT
 from pandapower.pypower.idx_vsc import VSC_P, VSC_Q
-from pandapower.pypower.pfsoln import _update_p, _update_q, _update_v
+from pandapower.pypower.pfsoln import _add_voltage_dependent_load_at_gen_buses, _update_p, _update_q, _update_v
 
 try:
     from numba import jit
@@ -32,7 +32,23 @@ EPS = finfo(float).eps  # type: ignore[var-annotated]
 
 
 def pfsoln(
-    baseMVA, bus, gen, branch, svc, tcsc, ssc, vsc, Ybus, Yf, Yt, V, ref, ref_gens, Ibus=None, limited_gens=None
+    baseMVA,
+    bus,
+    gen,
+    branch,
+    svc,
+    tcsc,
+    ssc,
+    vsc,
+    Ybus,
+    Yf,
+    Yt,
+    V,
+    ref,
+    ref_gens,
+    Ibus=None,
+    limited_gens=None,
+    voltage_depend_loads=False,
 ):
     """
     Updates bus, gen, branch data structures to match power flow soln.
@@ -50,6 +66,8 @@ def pfsoln(
     # compute total injected bus powers
     Ibus = zeros(len(V)) if Ibus is None else Ibus
     Sbus = V * conj(Ybus * V - Ibus)
+    if voltage_depend_loads:
+        _add_voltage_dependent_load_at_gen_buses(baseMVA, bus, V, gbus, Sbus)
 
     _update_v(bus, V)
     # update gen results
@@ -68,7 +86,23 @@ def pfsoln(
 
 
 def pf_solution_single_slack(
-    baseMVA, bus, gen, branch, svc, tcsc, ssc, vsc, Ybus, Yf, Yt, V, ref, ref_gens, Ibus=None, limited_gens=None
+    baseMVA,
+    bus,
+    gen,
+    branch,
+    svc,
+    tcsc,
+    ssc,
+    vsc,
+    Ybus,
+    Yf,
+    Yt,
+    V,
+    ref,
+    ref_gens,
+    Ibus=None,
+    limited_gens=None,
+    voltage_depend_loads=False,
 ):
     """
     faster version of pfsoln for a grid with a single slack bus

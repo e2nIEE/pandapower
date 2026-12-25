@@ -127,6 +127,8 @@ def ppci_to_pfsoln(ppci, options, limited_gens=None):
             ref,
             ref_gens,
             limited_gens=limited_gens,
+            # helm solves without the voltage dependence of the loads
+            voltage_depend_loads=options["voltage_depend_loads"] and options["algorithm"] in ("nr", "iwamoto_nr"),
         )
         return result_pfsoln
 

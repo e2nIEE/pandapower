@@ -444,7 +444,23 @@ def _run_bfswpf(ppci, options, **kwargs):
     # #----- output results to ppc ------
     et = perf_counter() - time_start  # pf time end
 
-    bus, gen, branch = pfsoln(baseMVA, bus, gen, branch, svc, tcsc, ssc, vsc, Ybus, Yf, Yt, V_final, ref, ref_gens)
+    bus, gen, branch = pfsoln(
+        baseMVA,
+        bus,
+        gen,
+        branch,
+        svc,
+        tcsc,
+        ssc,
+        vsc,
+        Ybus,
+        Yf,
+        Yt,
+        V_final,
+        ref,
+        ref_gens,
+        voltage_depend_loads=options["voltage_depend_loads"],
+    )
 
     ppci = _store_results_from_pf_in_ppci(ppci, bus, gen, branch, success, iterations, et)
 

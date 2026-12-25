@@ -28,6 +28,7 @@ from pandapower.create import (
     create_impedance,
     create_line,
     create_line_from_parameters,
+    create_lines,
     create_load,
     create_poly_cost,
     create_sgen,
@@ -994,6 +995,44 @@ def test_invalid_zip_percentage_sum():
         net.load.at[0, "const_z_p_percent"] = 30
         net.load.at[0, "const_i_p_percent"] = 20
         runpp(net, voltage_depend_loads=True)
+
+
+@pytest.mark.parametrize("algorithm", ["nr", "iwamoto_nr", "bfsw"])
+@pytest.mark.parametrize("numba", [False, True])
+def test_zip_loads_at_slack_and_pv_bus(algorithm, numba):
+    # the ext_grid and gen results contain the load at their bus at the solved voltage, not at rated voltage
+    net = pandapowerNet(name="test_zip_loads_at_slack_and_pv_bus")
+    b1, b2 = create_buses(net, 2, vn_kv=20.0)
+    create_ext_grid(net, b1, vm_pu=1.04)
+    create_lines(net, [b1], [b2], 1.0, {"r_ohm_per_km": 1.0, "x_ohm_per_km": 2.0, "c_nf_per_km": 0.0, "max_i_ka": 1.0})
+    create_load(net, b1, p_mw=1.0, q_mvar=0.4, const_z_p_percent=100, const_i_q_percent=100)
+    create_load(net, b2, p_mw=2.0, q_mvar=0.8, const_i_p_percent=100, const_z_q_percent=100)
+    create_gen(net, b2, p_mw=0.5, vm_pu=1.01)
+    runpp(net, algorithm=algorithm, numba=numba, tolerance=1e-10)
+
+    load_b1 = complex(1.0 * 1.04**2, 0.4 * 1.04)
+    load_b2 = complex(2.0 * 1.01, 0.8 * 1.01**2)
+    assert np.isclose(complex(net.res_load.p_mw.at[0], net.res_load.q_mvar.at[0]), load_b1, rtol=0, atol=1e-9)
+    assert np.isclose(complex(net.res_load.p_mw.at[1], net.res_load.q_mvar.at[1]), load_b2, rtol=0, atol=1e-9)
+    line_from = complex(net.res_line.p_from_mw.at[0], net.res_line.q_from_mvar.at[0])
+    line_to = complex(net.res_line.p_to_mw.at[0], net.res_line.q_to_mvar.at[0])
+    ext_grid = complex(net.res_ext_grid.p_mw.at[0], net.res_ext_grid.q_mvar.at[0])
+    gen = complex(net.res_gen.p_mw.at[0], net.res_gen.q_mvar.at[0])
+    assert np.isclose(ext_grid, line_from + load_b1, rtol=0, atol=1e-7)
+    assert np.isclose(gen, line_to + load_b2, rtol=0, atol=1e-7)
+    assert np.isclose(net.res_gen.p_mw.at[0], 0.5, rtol=0, atol=1e-7)
+
+
+def test_zip_load_at_slack_bus_without_pq_bus():
+    # without pq and pv buses, the power flow is bypassed and only the results are calculated
+    net = pandapowerNet(name="test_zip_load_at_slack_bus_without_pq_bus")
+    (b1,) = create_buses(net, 1, vn_kv=20.0)
+    create_ext_grid(net, b1, vm_pu=1.04)
+    create_load(net, b1, p_mw=1.0, q_mvar=0.4, const_z_p_percent=100, const_i_q_percent=100)
+    runpp(net)
+    assert np.isclose(net.res_ext_grid.p_mw.at[0], 1.0 * 1.04**2, rtol=0, atol=1e-12)
+    assert np.isclose(net.res_ext_grid.q_mvar.at[0], 0.4 * 1.04, rtol=0, atol=1e-12)
+    assert np.isclose(net.res_ext_grid.p_mw.at[0], net.res_load.p_mw.at[0], rtol=0, atol=1e-12)
 
 
 def test_xward_buses():

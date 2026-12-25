@@ -31,12 +31,29 @@ from scipy.sparse import csr_matrix
 from pandapower.pypower.idx_brch import BR_STATUS, F_BUS, PF, PT, QF, QT, T_BUS
 from pandapower.pypower.idx_bus import PD, QD, VA, VM
 from pandapower.pypower.idx_gen import GEN_BUS, GEN_STATUS, PG, QG, QMAX, QMIN, SL_FAC
+from pandapower.pypower.make_s_bus import _get_Sload
 
 EPS = finfo(float).eps  # type: ignore[var-annotated]
 
 
 def pfsoln(
-    baseMVA, bus0, gen0, branch0, svc, tcsc, ssc, vsc, Ybus, Yf, Yt, V, ref, ref_gens, Ibus=None, limited_gens=None
+    baseMVA,
+    bus0,
+    gen0,
+    branch0,
+    svc,
+    tcsc,
+    ssc,
+    vsc,
+    Ybus,
+    Yf,
+    Yt,
+    V,
+    ref,
+    ref_gens,
+    Ibus=None,
+    limited_gens=None,
+    voltage_depend_loads=False,
 ):
     """Updates bus, gen, branch data structures to match power flow soln.
 
@@ -56,6 +73,8 @@ def pfsoln(
     # compute total injected bus powers
     Ibus = zeros(len(V)) if Ibus is None else Ibus
     Sbus = V * conj(Ybus * V - Ibus)
+    if voltage_depend_loads:
+        _add_voltage_dependent_load_at_gen_buses(baseMVA, bus, V, gbus, Sbus)
 
     _update_v(bus, V)
     _update_q(baseMVA, bus, gen, gbus, Sbus[gbus], on)
@@ -80,6 +99,13 @@ def pfsoln(
     branch[ix_(out, [PF, QF, PT, QT])] = zeros((len(out), 4))
 
     return bus, gen, branch
+
+
+def _add_voltage_dependent_load_at_gen_buses(baseMVA, bus, V, gbus, Sbus):
+    # _update_p and _update_q add the load PD / QD at rated voltage to the injection of the generator buses. With
+    # voltage-dependent loads, the load at the solved voltage is needed: add the difference to the injection.
+    dS_load = _get_Sload(bus, abs(V)) - _get_Sload(bus, None)
+    Sbus[gbus] += dS_load[gbus] / baseMVA
 
 
 def _update_v(bus, V):
