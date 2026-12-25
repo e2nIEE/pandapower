@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``calc_sc`` with ``check_connectivity=False`` raised an ``AttributeError`` on a network without an earlier calculation and otherwise reused the element masks of the previous call, e.g. it returned NaN for a bus behind a line which has been put back in service (#3369)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
