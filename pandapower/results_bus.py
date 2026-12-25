@@ -227,8 +227,8 @@ def write_pq_results_to_element(net: pandapowerNet, ppc: pd.DataFrame, element, 
 
     if element == "motor":
         p_mw, q_mvar = _get_motor_pq(net)
-        net[res_]["p_mw"] = p_mw
-        net[res_]["q_mvar"] = q_mvar
+        net[res_]["p_mw"] = p_mw.astype(np.float64)
+        net[res_]["q_mvar"] = q_mvar.astype(np.float64)
         return net
     elif element.startswith("asymmetric"):
         p_mw, q_mvar = _get_symmetric_pq_of_unsymetric_element(net, element)
