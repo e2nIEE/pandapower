@@ -281,7 +281,7 @@ def write_pq_results_to_element(net: pandapowerNet, ppc: pd.DataFrame, element, 
         and element == "xward"
         and np.any(net.xward.loc[element_in_service, "slack_weight"].values != 0)
     ):
-        _extract_dist_slack_pq_results(net, ppc, element, res_)
+        _add_dist_slack_pq_results(net, ppc, element, res_)
 
     if ac:
         # Q result in mvar to element
@@ -347,11 +347,11 @@ def write_p_dc_results_to_element(net: pandapowerNet, ppc, element):
     return net
 
 
-def _extract_dist_slack_pq_results(net: pandapowerNet, ppc, element, res_):
+def _add_dist_slack_pq_results(net: pandapowerNet, ppc, element, res_):
     slack_mw = ppc["internal"].get("slack_mw")
     if slack_mw is None:
         # solvers that do not provide the slack power per bus
-        _extract_dist_slack_pq_results_from_bus_power(net, ppc, element, res_)
+        _extract_dist_slack_pq_results(net, ppc, element, res_)
         return
     # the distributed slack calculation assigns active power to the buses with slack weight. At a pq bus, it belongs to
     # the elements with slack weight (xwards, which cannot share a bus with a gen or ext_grid) in proportion to their
@@ -363,7 +363,7 @@ def _extract_dist_slack_pq_results(net: pandapowerNet, ppc, element, res_):
     net[res_].loc[active, "p_mw"] += slack_mw[buses] * weights / weight_at_bus[buses]
 
 
-def _extract_dist_slack_pq_results_from_bus_power(net: pandapowerNet, ppc, element, res_):
+def _extract_dist_slack_pq_results(net: pandapowerNet, ppc, element, res_):
     node_elements = ["sgen", "load", "ward", "xward", "storage"]
     for b in net[element].bus.values:
         connected = {}
