@@ -127,7 +127,18 @@ def _recycled_powerflow(net: pandapowerNet, **kwargs):
     ppc["iterations"] = 0.0
     ppc["et"] = 0.0
 
-    if recycle.get("bus_pq"):
+    # with distributed slack, pfsoln writes the solved slack power to PD of the pq buses of xwards with slack weight
+    # and to PG of the gens and ext_grids with slack weight. With such xwards, the next power flow must not start from
+    # it: rebuild both from the elements (newtonpf evaluates Sbus from bus and gen in every iteration if
+    # voltage-dependent loads are considered). Gens and ext_grids alone shift together and give the same result.
+    xward = net["xward"]
+    rebuild_slack = (
+        ac
+        and options["distributed_slack"]
+        and "slack_weight" in xward.columns
+        and bool((xward["in_service"].values & (xward["slack_weight"].values != 0)).any())
+    )
+    if recycle.get("bus_pq") or rebuild_slack:
         # update pq values in bus
         _calc_pq_elements_and_add_on_ppc(net, ppc)
 
@@ -142,7 +153,7 @@ def _recycled_powerflow(net: pandapowerNet, **kwargs):
         if "trafo3w" in lookup:
             _calc_trafo3w_parameter(net, ppc)
 
-    if recycle.get("gen"):
+    if recycle.get("gen") or rebuild_slack:
         # updates the ppc["gen"] part
         _build_gen_ppc(net, ppc)
         ppc["gen"] = nan_to_num(ppc["gen"])

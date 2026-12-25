@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from pandapower import powerflow
 from pandapower.control import ContinuousTapControl
 from pandapower.create import (
     create_bus,
@@ -16,6 +17,7 @@ from pandapower.create import (
     create_ext_grid,
     create_gen,
     create_line_from_parameters,
+    create_lines,
     create_load,
     create_shunt,
     create_xward,
@@ -374,6 +376,52 @@ def test_xward_gen_same_bus():
     create_xward(net, 2, 200, 20, 10, 1, 0.02, 0.2, 1, slack_weight=4)
     with pytest.raises(NotImplementedError):
         runpp(net, distributed_slack=True)
+
+
+@pytest.mark.parametrize("first", ["bus_pq", "gen"])
+def test_xward_recycle(first):
+    # recycled power flows of an unchanged network have to give the same result. Before, a run that rebuilt only the
+    # bus powers or only the gens started from the slack power that the previous run wrote to the other one, and with
+    # voltage-dependent loads, also a run that rebuilt nothing
+    net = pandapowerNet(name="test_xward_recycle", sn_mva=5.0)
+    b1, b2, b3 = create_buses(net, 3, 20.0)
+    create_ext_grid(net, b1, vm_pu=1.04, slack_weight=1.0)
+    create_lines(
+        net, [b1, b1], [b2, b3], 1.0, {"r_ohm_per_km": 1.0, "x_ohm_per_km": 2.0, "c_nf_per_km": 0.0, "max_i_ka": 1.0}
+    )
+    create_xward(net, b2, 1.0, 0.2, 0.3, 0.1, 0.2, 2.0, 1.01, slack_weight=2.0)
+    create_load(net, b2, 4.0, 1.6, scaling=0.5)
+    create_load(net, b3, 2.0, 0.8, const_i_p_percent=100, const_z_q_percent=100)
+    runpp(net, distributed_slack=True, tolerance=1e-10)
+    vm_pu, p_ext_grid = net.res_bus.vm_pu.copy(), net.res_ext_grid.p_mw.copy()
+
+    second = "gen" if first == "bus_pq" else "bus_pq"
+    for updated in (first, None, second, None, first):
+        recycle = {"bus_pq": updated == "bus_pq", "gen": updated == "gen", "trafo": False}
+        runpp(net, distributed_slack=True, tolerance=1e-10, recycle=recycle)
+        assert np.allclose(net.res_bus.vm_pu, vm_pu, rtol=0, atol=1e-10)
+        assert np.allclose(net.res_ext_grid.p_mw, p_ext_grid, rtol=0, atol=1e-8)
+
+
+def test_recycle_without_xward_keeps_inputs(monkeypatch):
+    # without xwards with slack weight, a recycled distributed-slack run that updates nothing rebuilds nothing, and its
+    # result equals the first run
+    net = pandapowerNet(name="test_recycle_without_xward_keeps_inputs", sn_mva=5.0)
+    b1, b2 = create_buses(net, 2, 20.0)
+    create_ext_grid(net, b1, vm_pu=1.04, slack_weight=1.0)
+    create_lines(net, [b1], [b2], 1.0, {"r_ohm_per_km": 1.0, "x_ohm_per_km": 2.0, "c_nf_per_km": 0.0, "max_i_ka": 1.0})
+    create_gen(net, b2, p_mw=1.0, vm_pu=1.02, slack_weight=2.0)
+    create_load(net, b2, 4.0, 1.6, scaling=0.5)
+    runpp(net, distributed_slack=True, tolerance=1e-10)
+    vm_pu, p_ext_grid = net.res_bus.vm_pu.copy(), net.res_ext_grid.p_mw.copy()
+
+    calls = []
+    monkeypatch.setattr(powerflow, "_build_gen_ppc", lambda *args: calls.append("gen"))
+    monkeypatch.setattr(powerflow, "_calc_pq_elements_and_add_on_ppc", lambda *args: calls.append("bus_pq"))
+    runpp(net, distributed_slack=True, tolerance=1e-10, recycle={"bus_pq": False, "gen": False, "trafo": False})
+    assert calls == []
+    assert np.allclose(net.res_bus.vm_pu, vm_pu, rtol=0, atol=1e-10)
+    assert np.allclose(net.res_ext_grid.p_mw, p_ext_grid, rtol=0, atol=1e-8)
 
 
 def test_separate_zones():
