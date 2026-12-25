@@ -28,6 +28,7 @@ from pandapower.create import (
     create_impedance,
     create_line,
     create_line_from_parameters,
+    create_lines,
     create_load,
     create_poly_cost,
     create_sgen,
@@ -994,6 +995,34 @@ def test_invalid_zip_percentage_sum():
         net.load.at[0, "const_z_p_percent"] = 30
         net.load.at[0, "const_i_p_percent"] = 20
         runpp(net, voltage_depend_loads=True)
+
+
+@pytest.mark.parametrize("algorithm", ["nr", "iwamoto_nr"])
+def test_zip_loads_initial_mismatch_at_initial_voltage(algorithm):
+    # a warm start from the constant-power solution must not stop at iteration 0: the mismatch at the initial
+    # voltage has to include the voltage dependence of the loads
+    net = pandapowerNet(name="test_zip_loads_initial_mismatch_at_initial_voltage")
+    b1, b2 = create_buses(net, 2, vn_kv=20.0)
+    create_ext_grid(net, b1, vm_pu=1.04)
+    create_lines(net, [b1], [b2], 1.0, {"r_ohm_per_km": 1.0, "x_ohm_per_km": 2.0, "c_nf_per_km": 0.0, "max_i_ka": 1.0})
+    create_load(net, b2, p_mw=2.0, q_mvar=0.8, const_z_p_percent=100, const_z_q_percent=100)
+    runpp(net, algorithm=algorithm, voltage_depend_loads=False, tolerance=1e-10)
+    runpp(net, algorithm=algorithm, init="results", tolerance=1e-10)
+
+    # a constant-impedance load is a shunt
+    net_shunt = pandapowerNet(name="test_zip_loads_initial_mismatch_at_initial_voltage_shunt")
+    b1, b2 = create_buses(net_shunt, 2, vn_kv=20.0)
+    create_ext_grid(net_shunt, b1, vm_pu=1.04)
+    create_lines(
+        net_shunt, [b1], [b2], 1.0, {"r_ohm_per_km": 1.0, "x_ohm_per_km": 2.0, "c_nf_per_km": 0.0, "max_i_ka": 1.0}
+    )
+    create_shunt(net_shunt, b2, p_mw=2.0, q_mvar=0.8)
+    runpp(net_shunt, algorithm=algorithm, tolerance=1e-10)
+
+    assert net._ppc["iterations"] > 0
+    assert np.isclose(net.res_bus.vm_pu.at[b2], net_shunt.res_bus.vm_pu.at[b2], rtol=0, atol=1e-9)
+    assert np.isclose(net.res_load.p_mw.at[0], net_shunt.res_shunt.p_mw.at[0], rtol=0, atol=1e-8)
+    assert np.isclose(net.res_load.q_mvar.at[0], net_shunt.res_shunt.q_mvar.at[0], rtol=0, atol=1e-8)
 
 
 def test_xward_buses():

@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] Newton-Raphson power flow (``nr``, ``iwamoto_nr``) with ``voltage_depend_loads=True``: the mismatch of the start values was evaluated with the loads at rated voltage, so a warm start (``init="results"``) from a solution without voltage-dependent loads stopped at iteration 0 and returned that solution
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
