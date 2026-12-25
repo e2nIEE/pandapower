@@ -9,18 +9,23 @@ import pytest
 from numpy import isclose, isin, isnan
 
 from pandapower.create import (
+    create_asymmetric_load,
+    create_asymmetric_sgen,
     create_bus,
     create_ext_grid,
     create_impedance,
+    create_line,
     create_line_from_parameters,
     create_load,
+    create_sgen,
+    create_storage,
     create_transformer,
     create_transformer3w_from_parameters,
     create_transformer_from_parameters,
 )
 from pandapower.file_io import from_json
 from pandapower.network import pandapowerNet
-from pandapower.run import runpp
+from pandapower.run import rundcpp, runpp
 from test import test_path
 from test.consistency_checks import runpp_with_consistency_checks
 from test.loadflow.result_test_network_generator import (
@@ -986,6 +991,30 @@ def test_trafo_unequal_r_x_hv_lv():
     assert np.allclose(net.res_trafo.q_hv_mvar, [22.173582], rtol=0, atol=1e-4)
     assert np.allclose(net.res_trafo.p_lv_mw, [-99.999992], rtol=0, atol=1e-5)
     assert np.allclose(net.res_trafo.q_lv_mvar, [-19.999978], rtol=0, atol=1e-4)
+
+
+@pytest.mark.parametrize("run", [runpp, rundcpp])
+def test_result_dtypes_with_integer_element_tables(run):
+    net = pandapowerNet(name="test_result_dtypes_with_integer_element_tables")
+    b0, b1 = create_bus(net, 20), create_bus(net, 20)
+    create_ext_grid(net, b0)
+    create_line(net, b0, b1, 1, "NAYY 4x50 SE")
+    create_load(net, b1, 1, 1)
+    create_sgen(net, b1, 1, 1)
+    create_storage(net, b1, 1, 1, q_mvar=1)
+    create_asymmetric_load(net, b1, 1, 1, 1, 1, 1, 1)
+    create_asymmetric_sgen(net, b1, 1, 1, 1, 1, 1, 1)
+    elements = ["load", "sgen", "storage", "asymmetric_load", "asymmetric_sgen"]
+    for element in elements:
+        columns = [c for c in net[element].columns if c.startswith(("p_", "q_")) or c == "scaling"]
+        net[element] = net[element].astype(dict.fromkeys(columns, np.int64))
+
+    run(net)
+
+    for element in [*elements, "bus", "line", "ext_grid"]:
+        assert (net[f"res_{element}"].dtypes == np.float64).all(), element
+    assert np.allclose(net.res_load.p_mw, 1)
+    assert np.allclose(net.res_asymmetric_load.p_mw, 3)
 
 
 if __name__ == "__main__":
