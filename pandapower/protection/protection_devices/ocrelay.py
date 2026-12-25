@@ -165,7 +165,7 @@ class OCRelay(ProtectionDevice):
                 self.I_gg = float(net_sc.res_line_sc.ikss_ka.iloc[line_idx]) * self.safety_factor
             else:
                 self.I_g = float(self.pickup_current_manual.I_g.iloc[self.switch_index])
-                self.I_gg = float(self.pickup_current_manual.I_g.iloc[self.switch_index])
+                self.I_gg = float(self.pickup_current_manual.I_gg.iloc[self.switch_index])
             self.time_grading = time_grading(net, self.time_settings)
             self.t_g = float(self.time_grading.t_g[self.switch_index])
             self.t_gg = float(self.time_grading.t_gg[self.switch_index])
@@ -187,7 +187,7 @@ class OCRelay(ProtectionDevice):
                 self.I_s = float(net_sc.line.max_i_ka.iloc[line_idx]) * self.inverse_overload_factor
             else:
                 self.I_g = float(self.pickup_current_manual.I_g.iloc[self.switch_index])
-                self.I_gg = float(self.pickup_current_manual.I_g.iloc[self.switch_index])
+                self.I_gg = float(self.pickup_current_manual.I_gg.iloc[self.switch_index])
                 self.I_s = float(self.pickup_current_manual.I_s.iloc[self.switch_index])
             self._select_k_alpha()
             # calculate time grading first for DTOC part to obtain t_g and t_gg

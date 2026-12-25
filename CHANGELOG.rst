@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``OCRelay`` with ``pickup_current_manual`` (DTOC and IDTOC): the instantaneous pick-up current ``I_gg`` was read from the ``I_g`` column, so the relay tripped with ``t_gg`` for every current above ``I_g``
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
