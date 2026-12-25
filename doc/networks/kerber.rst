@@ -65,9 +65,9 @@ You can include the kerber networks by simply using:
 
 .. code:: python
 
- from pandapower.networks import create_kerber_net
+ from pandapower.networks import create_kerber_dorfnetz
 
- net1 = create_kerber_net()
+ net1 = create_kerber_dorfnetz()
 
 
 

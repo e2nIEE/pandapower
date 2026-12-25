@@ -88,7 +88,7 @@ With *unsupplied_buses* you can easily find buses that are not connected to an e
 
     from pandapower.topology import unsupplied_buses
 
-    net.switch.closed.at[11] = 0
+    net.switch.at[11, "closed"] = False
     unsupplied_buses(net)
 
 .. code:: python
@@ -112,8 +112,9 @@ This is possible since line lengths are being transferred into the MultiGraph as
 
     from pandapower.topology import calc_distance_to_bus
 
-    net.switch.closed.at[6] = 1
-    net.switch.closed.at[8] = 0
+    net.switch.at[11, "closed"] = True
+    net.switch.at[6, "closed"] = True
+    net.switch.at[8, "closed"] = False
     calc_distance_to_bus(net, 1)
 
 .. code:: python
