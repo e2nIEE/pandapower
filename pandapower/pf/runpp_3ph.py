@@ -314,6 +314,14 @@ def runpp_3ph(
         voltage_depend_loads=False,
         neglect_open_switch_branches=neglect_open_switch_branches,
     )
+    zip_columns = [
+        c for c in ("const_z_p_percent", "const_i_p_percent", "const_z_q_percent", "const_i_q_percent") if c in net.load
+    ]
+    if zip_columns and not np.allclose(np.nan_to_num(net.load[zip_columns].values.astype(float)), 0):
+        logger.error(
+            "runpp_3ph does not support voltage depend loads. The const_z and const_i shares of the loads are "
+            "ignored, the loads are considered with constant power."
+        )
     _add_pf_options(
         net,
         tolerance=tolerance,

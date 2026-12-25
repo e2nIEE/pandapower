@@ -6,7 +6,7 @@ import logging
 import warnings
 from sys import stdout
 
-from numpy import allclose, concatenate
+from numpy import allclose, nan_to_num
 from scipy.sparse import csr_matrix as sparse
 
 from pandapower.auxiliary import OPFNotConverged, _add_auxiliary_elements, _clean_up
@@ -30,11 +30,18 @@ def _optimal_powerflow(net: pandapowerNet, verbose, suppress_warnings, **kwargs)
     if "OPF_FLOW_LIM" not in kwargs:
         kwargs["OPF_FLOW_LIM"] = 2
 
-    if net["_options"]["voltage_depend_loads"] and not (
-        allclose(concatenate((net.load.const_z_p_percent.values, net.load.const_z_q_percent.values)), 0)
-        and allclose(concatenate((net.load.const_i_p_percent.values, net.load.const_i_q_percent.values)), 0)
-    ):
-        logger.error("pandapower optimal_powerflow does not support voltage depend loads.")
+    # the OPF options always contain voltage_depend_loads=False, so the load data decide about the message. The DC OPF
+    # does not consider voltage magnitudes at all.
+    zip_columns = [
+        c
+        for c in ("const_z_p_percent", "const_i_p_percent", "const_z_q_percent", "const_i_q_percent")
+        if c in net.load.columns
+    ]
+    if ac and zip_columns and not allclose(nan_to_num(net.load[zip_columns].values.astype(float)), 0):
+        logger.error(
+            "pandapower optimal_powerflow does not support voltage depend loads. The const_z and const_i shares of "
+            "the loads are ignored, the loads are considered with constant power."
+        )
 
     ppopt = ppoption(VERBOSE=verbose, PF_DC=not ac, INIT=init, **kwargs)
     net["OPF_converged"] = False

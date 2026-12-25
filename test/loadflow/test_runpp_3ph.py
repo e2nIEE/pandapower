@@ -5,6 +5,7 @@ Tests 3 phase power flow algorithm
 """
 
 import copy
+import logging
 import os
 
 import numpy as np
@@ -1307,6 +1308,29 @@ def test_z_switch(numba):
     net_zero_z_switch.switch.z_ohm = 0
     runpp(net_zero_z_switch, numba=numba, switch_rx_ratio=1)
     assert pytest.approx(net_zero_z_switch.res_bus.vm_pu.at[0], abs=1e-9) == net_zero_z_switch.res_bus.vm_pu.at[2]
+
+
+@pytest.mark.parametrize(
+    "case, logged", [("const_z", True), ("const_i", True), ("constant_power", False), ("no_zip_columns", False)]
+)
+def test_zip_loads_message(caplog, case, logged):
+    # runpp_3ph considers loads with constant power: loads with constant-current or constant-impedance shares are
+    # logged, and a load table without the ZIP columns must keep working
+    net = pandapowerNet(name="test_zip_loads_message")
+    b1, b2 = create_buses(net, 2, vn_kv=20.0)
+    create_ext_grid(net, b1, s_sc_max_mva=1000, rx_max=0.1, x0x_max=1.0, r0x0_max=0.1)
+    line = {"r_ohm_per_km": 1.0, "x_ohm_per_km": 2.0, "c_nf_per_km": 0.0, "max_i_ka": 1.0}
+    create_lines(net, [b1], [b2], 1.0, line | {"r0_ohm_per_km": 1.0, "x0_ohm_per_km": 2.0, "c0_nf_per_km": 0.0})
+    shares = {"const_z": {"const_z_p_percent": 50}, "const_i": {"const_i_q_percent": 20}}
+    create_load(net, b2, p_mw=1.0, q_mvar=0.5, **shares.get(case, {}))
+    if case == "no_zip_columns":
+        net.load = net.load.drop(
+            columns=["const_z_p_percent", "const_i_p_percent", "const_z_q_percent", "const_i_q_percent"]
+        )
+    with caplog.at_level(logging.ERROR, logger="pandapower.pf.runpp_3ph"):
+        runpp_3ph(net)
+    assert net.converged
+    assert ("does not support voltage depend loads" in caplog.text) == logged
 
 
 if __name__ == "__main__":

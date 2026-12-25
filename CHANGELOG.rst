@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``runopp`` and ``runpp_3ph`` treat ZIP loads as constant power without a message: the message of the OPF checked the option ``voltage_depend_loads``, which is always ``False`` for the OPF, and ``runpp_3ph`` had no message. Both now log an error if a load has constant-current or constant-impedance shares (not ``rundcopp``, which does not consider voltages)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

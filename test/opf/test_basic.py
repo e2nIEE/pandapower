@@ -1206,5 +1206,33 @@ def test_gen_violated_p_vm_limits(four_bus_net):
     assert min_vm_pu < net.res_bus.at[bus, "vm_pu"] < max_vm_pu
 
 
+@pytest.mark.parametrize(
+    "case, logged",
+    [("const_z", True), ("const_i", True), ("dc", False), ("constant_power", False), ("no_zip_columns", False)],
+)
+def test_opf_zip_loads_message(caplog, case, logged):
+    # the AC OPF considers loads with constant power: loads with constant-current or constant-impedance shares are
+    # logged. The DC OPF does not consider voltages, and a load table without the ZIP columns must keep working
+    net = pandapowerNet(name="test_opf_zip_loads_message")
+    b1, b2 = create_buses(net, 2, vn_kv=20.0, min_vm_pu=0.9, max_vm_pu=1.1)
+    create_ext_grid(net, b1, min_p_mw=-100, max_p_mw=100, min_q_mvar=-100, max_q_mvar=100)
+    create_poly_cost(net, 0, "ext_grid", cp1_eur_per_mw=1)
+    create_lines(net, [b1], [b2], 1.0, {"r_ohm_per_km": 1.0, "x_ohm_per_km": 2.0, "c_nf_per_km": 0.0, "max_i_ka": 10.0})
+    shares = {
+        "const_z": {"const_z_p_percent": 50},
+        "const_i": {"const_i_q_percent": 20},
+        "dc": {"const_z_p_percent": 50},
+    }
+    create_load(net, b2, p_mw=2.0, q_mvar=0.5, **shares.get(case, {}))
+    if case == "no_zip_columns":
+        net.load = net.load.drop(
+            columns=["const_z_p_percent", "const_i_p_percent", "const_z_q_percent", "const_i_q_percent"]
+        )
+    with caplog.at_level(logging.ERROR, logger="pandapower.optimal_powerflow"):
+        rundcopp(net) if case == "dc" else runopp(net)
+    assert net.OPF_converged
+    assert ("does not support voltage depend loads" in caplog.text) == logged
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-xs"])
