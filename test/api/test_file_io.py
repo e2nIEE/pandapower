@@ -647,6 +647,14 @@ def test_multi_index():
     assert_frame_equal(df, df2)
 
 
+def test_json_empty_series_with_multiindex():
+    idx = pd.MultiIndex.from_frame(pd.DataFrame(columns=["a", "b"], dtype=np.int64))
+    net = pandapowerNet(name="test_json_empty_series_with_multiindex")
+    net["series"] = pd.Series([], index=idx, dtype=np.float64)
+    net_out = from_json_string(to_json(net), convert=False)
+    assert_series_equal(net_out.series, net.series, check_dtype=False)
+
+
 @pytest.mark.filterwarnings("ignore:.*ContinuousTapControl2.*:UserWarning")  # ignore warnings that are expected.
 def test_ignore_unknown_objects():
     net = create_kerber_dorfnetz()
