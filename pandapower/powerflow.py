@@ -71,10 +71,10 @@ def _powerflow_with_auxiliary_elements(net: pandapowerNet, **kwargs):
 
     if (
         net["_options"]["voltage_depend_loads"]
-        and algorithm not in ["nr", "bfsw"]
+        and algorithm not in ["nr", "iwamoto_nr", "bfsw"]
         and not (
             allclose(concatenate((net.load.const_z_p_percent.values, net.load.const_z_q_percent.values)), 0)
-            and allclose(concatenate((net.load.const_z_p_percent.values, net.load.const_z_q_percent.values)), 0)
+            and allclose(concatenate((net.load.const_i_p_percent.values, net.load.const_i_q_percent.values)), 0)
         )
     ):
         logger.error(f"pandapower powerflow does not support voltage depend loads for algorithm '{algorithm}'!")
