@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``res_xward`` with ``distributed_slack=True`` (Newton-Raphson): the slack part of the xward power was derived from the bus power minus the nominal ``p_mw`` of the other elements at the bus, which ignored ``scaling``, the generator sign of sgens, motors, asymmetric loads and the voltage dependence of loads, and with more than one xward the part of each xward was added to all xwards (e.g. 2 MW error for a load with ``scaling=0.5`` at the xward bus). The slack power that the Newton-Raphson power flow assigns to each bus is now stored in ``ppc["internal"]["slack_mw"]`` and divided among the xwards of the bus by their ``slack_weight``
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

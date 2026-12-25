@@ -16,8 +16,11 @@ from pandapower.create import (
     create_ext_grid,
     create_gen,
     create_line_from_parameters,
+    create_lines,
     create_load,
+    create_sgen,
     create_shunt,
+    create_storage,
     create_xward,
 )
 from pandapower.network import pandapowerNet
@@ -374,6 +377,42 @@ def test_xward_gen_same_bus():
     create_xward(net, 2, 200, 20, 10, 1, 0.02, 0.2, 1, slack_weight=4)
     with pytest.raises(NotImplementedError):
         runpp(net, distributed_slack=True)
+
+
+@pytest.mark.parametrize("numba", [False, True])
+@pytest.mark.parametrize("other", ["scaled_load", "sgen", "storage", "xwards_at_two_buses"])
+def test_xward_results_with_other_elements(numba, other):
+    # the power that flows into a bus with an xward has to equal the results of the elements at the bus. Before,
+    # res_xward ignored the scaling of loads and the sign of sgens at its bus, and with more than one xward, the
+    # slack part of each xward was added to all xwards
+    net = pandapowerNet(name="test_xward_results_with_other_elements", sn_mva=5.0)
+    b1, b2, b3 = create_buses(net, 3, 20.0)
+    create_ext_grid(net, b1, vm_pu=1.0)
+    for bus in (b2, b3):
+        create_lines(
+            net, [b1], [bus], 1.0, {"r_ohm_per_km": 1.0, "x_ohm_per_km": 2.0, "c_nf_per_km": 0.0, "max_i_ka": 1.0}
+        )
+    create_xward(net, b2, 1.0, 0.2, 0.3, 0.1, 0.2, 2.0, 1.01, slack_weight=2.0)
+    if other == "scaled_load":
+        create_load(net, b2, 4.0, 1.6, scaling=0.5)
+    elif other == "sgen":
+        create_sgen(net, b2, 0.5, 0.1)
+    elif other == "storage":
+        create_storage(net, b2, 0.3, max_e_mwh=1.0)
+    elif other == "xwards_at_two_buses":
+        create_xward(net, b3, 0.5, 0.1, 0.0, 0.0, 0.1, 1.0, 1.0, slack_weight=3.0)
+    runpp(net, distributed_slack=True, numba=numba, tolerance=1e-10)
+
+    for line, bus in enumerate((b2, b3)):
+        p_in = -net.res_line.p_to_mw.at[line]
+        p_elements = net.res_xward.p_mw[net.xward.bus == bus].sum()
+        if len(net.load):
+            p_elements += net.res_load.p_mw[net.load.bus == bus].sum()
+        if len(net.sgen):
+            p_elements -= net.res_sgen.p_mw[net.sgen.bus == bus].sum()
+        if len(net.storage):
+            p_elements += net.res_storage.p_mw[net.storage.bus == bus].sum()
+        assert np.isclose(p_in, p_elements, rtol=0, atol=1e-8)
 
 
 def test_separate_zones():
