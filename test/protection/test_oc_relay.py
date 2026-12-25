@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 
 from pandapower.create import create_buses, create_ext_grid, create_lines, create_loads, create_switches
@@ -56,6 +57,78 @@ def test_oc_relay_idtoc():
     assert protection_results.trip_melt_time_s.at[0] == 1.4
     assert protection_results.trip_melt_time_s.at[2] == 1.1
     assert protection_results.trip_melt_time_s.at[4] == 0.07
+
+
+def test_oc_relay_settings_by_switch_id():
+    # the rows of the manual settings are given in reverse order of the switches
+    net = oc_relay_net()
+    pickup = pd.DataFrame({"switch_id": range(5, -1, -1), "I_gg": [5.0] * 6, "I_g": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]})
+    time_settings = pd.DataFrame(
+        {"switch_id": range(5, -1, -1), "t_gg": [0.07] * 6, "t_g": [0.15, 0.25, 0.35, 0.45, 0.55, 0.65]}
+    )
+    for k in range(6):
+        relay = OCRelay(
+            net, switch_index=k, oc_relay_type="DTOC", time_settings=time_settings, pickup_current_manual=pickup
+        )
+        assert relay.I_g == pickup.I_g[pickup.switch_id == k].item()
+        assert relay.t_g == time_settings.t_g[time_settings.switch_id == k].item()
+
+    net.switch.type = "CB_IDMT"
+    pickup_idmt = pd.DataFrame({"switch_id": range(5, -1, -1), "I_s": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]})
+    for k in range(6):
+        relay = OCRelay(
+            net, switch_index=k, oc_relay_type="IDMT", time_settings=[1, 0.5], pickup_current_manual=pickup_idmt
+        )
+        assert relay.I_s == pickup_idmt.I_s[pickup_idmt.switch_id == k].item()
+
+    with pytest.raises(ValueError, match="one row with switch_id 0"):
+        OCRelay(
+            net,
+            switch_index=0,
+            oc_relay_type="IDMT",
+            time_settings=[1, 0.5],
+            pickup_current_manual=pd.DataFrame({"switch_id": [6], "I_s": [0.1]}),
+        )
+
+    # switch_id as index, and switch indices given as strings
+    for table in [pickup_idmt.set_index("switch_id"), pickup_idmt.astype({"switch_id": str})]:
+        relay = OCRelay(net, switch_index=2, oc_relay_type="IDMT", time_settings=[1, 0.5], pickup_current_manual=table)
+        assert relay.I_s == pickup_idmt.I_s[pickup_idmt.switch_id == 2].item()
+    with pytest.raises(ValueError, match="need a 'switch_id' column"):
+        OCRelay(
+            net,
+            switch_index=0,
+            oc_relay_type="IDMT",
+            time_settings=[1, 0.5],
+            pickup_current_manual=pickup_idmt.drop(columns="switch_id"),
+        )
+    with pytest.raises(ValueError, match="must be switch indices"):
+        OCRelay(
+            net,
+            switch_index=0,
+            oc_relay_type="IDMT",
+            time_settings=[1, 0.5],
+            pickup_current_manual=pickup_idmt.assign(switch_id=[f"sw{k}" for k in range(6)]),
+        )
+
+
+@pytest.mark.parametrize("oc_relay_type, time_settings", [("DTOC", [0.07, 0.5, 0.3]), ("IDMT", [1, 0.5])])
+def test_oc_relay_non_consecutive_indices(oc_relay_type, time_settings):
+    # switch and line indices that are not 0, 1, 2, ... give the same results as the consecutive indices
+    results = []
+    for offset in [0, 10]:
+        net = oc_relay_net()
+        net.switch.type = "CB_" + oc_relay_type
+        net.line.index = net.line.index + offset
+        net.switch.index = net.switch.index + offset
+        net.switch.element = net.switch.element + offset
+        for k in net.switch.index:
+            OCRelay(net, switch_index=k, oc_relay_type=oc_relay_type, time_settings=list(time_settings))
+        net_sc = create_sc_bus(net, sc_line_id=4 + offset, sc_fraction=0.5)
+        calc_sc(net_sc, bus=max(net_sc.bus.index), branch_results=True)
+        protection_results = calculate_protection_times(net_sc, scenario="sc")
+        results.append(protection_results.trip_melt_time_s.to_numpy())
+    assert np.allclose(results[0], results[1])
 
 
 @pytest.mark.skipif(not MATPLOTLIB_INSTALLED, reason="requires matplotlib")

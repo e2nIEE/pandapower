@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``OCRelay`` selected the rows of ``pickup_current_manual``, of manual ``time_settings`` and of the time grading by their position or index label instead of the ``switch_id`` column, and the line results by position instead of the line index. Settings given in another order than the switches were assigned to the wrong relays, an open switch shifted the automatic grading times of the following closed switches to other relays, and switch or line indices that are not ``0, 1, 2, ...`` failed with ``KeyError`` or ``IndexError``. Switch indices given as strings (``"0"``) are accepted; for ``pickup_current_manual``, ``switch_id`` may also be the index name. Behavior change: a table without ``switch_id`` (for manual ``time_settings``: without a ``switch_id`` column), with non-numeric ``switch_id`` values, or without exactly one row for a switch now raises a ``ValueError`` instead of using the row at the position or index label of the switch index (manual ``time_settings`` without a ``switch_id`` column raised ``KeyError``)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
