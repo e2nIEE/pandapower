@@ -6,6 +6,8 @@ We can define N-1 cases to be analysed as contingencies. This means that indices
 
 A tutorial that introduces this feature with an example is available at `Contingency analysis <https://github.com/e2nIEE/pandapower/tree/develop/tutorials/contingency_analysis.ipynb>`_
 
+The tutorial `Contingency screening <https://github.com/e2nIEE/pandapower/tree/develop/tutorials/contingency_screening.ipynb>`_ ranks line outages with ``run_lodf_dc_n1`` before the AC analysis and compares the ranking with the AC results.
+
 .. autofunction:: pandapower.contingency.run_contingency
 
 .. autofunction:: pandapower.contingency.run_contingency_ls2g
