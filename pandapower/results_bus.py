@@ -109,9 +109,9 @@ def _get_bus_results(net: pandapowerNet, ppc, bus_pq):
     mode = net["_options"]["mode"]
 
     # write sum of p and q values to bus
-    net["res_bus"].loc[:, "p_mw"] = bus_pq[:, 0]
+    net["res_bus"]["p_mw"] = bus_pq[:, 0]
     if ac:
-        net["res_bus"].loc[:, "q_mvar"] = bus_pq[:, 1]
+        net["res_bus"]["q_mvar"] = bus_pq[:, 1]
 
     # opf variables
     if mode == "opf":
@@ -124,7 +124,7 @@ def _get_bus_results(net: pandapowerNet, ppc, bus_pq):
 def _get_bus_dc_results(net: pandapowerNet, bus_p_dc):
     if "res_bus_dc" in net:
         # write sum of p and q values to bus
-        net["res_bus_dc"].loc[:, "p_mw"] = bus_p_dc[:, 0]
+        net["res_bus_dc"]["p_mw"] = bus_p_dc[:, 0]
 
         # update index in res_bus_dc
         net["res_bus_dc"].index = net["bus_dc"].index
@@ -227,13 +227,13 @@ def write_pq_results_to_element(net: pandapowerNet, ppc: pd.DataFrame, element, 
 
     if element == "motor":
         p_mw, q_mvar = _get_motor_pq(net)
-        net[res_].loc[:, "p_mw"] = p_mw
-        net[res_].loc[:, "q_mvar"] = q_mvar
+        net[res_]["p_mw"] = p_mw.astype(np.float64)
+        net[res_]["q_mvar"] = q_mvar.astype(np.float64)
         return net
     elif element.startswith("asymmetric"):
         p_mw, q_mvar = _get_symmetric_pq_of_unsymetric_element(net, element)
-        net[res_].loc[:, "p_mw"] = p_mw
-        net[res_].loc[:, "q_mvar"] = q_mvar
+        net[res_]["p_mw"] = p_mw.astype(np.float64)
+        net[res_]["q_mvar"] = q_mvar.astype(np.float64)
         return net
 
     # Wards and xwards have different names in their element table, but not in res table. Also no scaling -> Fix...
@@ -270,7 +270,8 @@ def write_pq_results_to_element(net: pandapowerNet, ppc: pd.DataFrame, element, 
     else:
         p_src = el_data[p_mw].values
 
-    net[res_].loc[:, "p_mw"] = p_src * scaling * element_in_service
+    # the values of the element table can be integers, but result columns are always float64
+    net[res_]["p_mw"] = (p_src * scaling * element_in_service).astype(np.float64)
 
     if is_controllable:
         net[res_].loc[controlled_elements, "p_mw"] = ppc["gen"][gen_idx, PG] * gen_sign
@@ -309,12 +310,12 @@ def write_pq_results_to_element(net: pandapowerNet, ppc: pd.DataFrame, element, 
         else:
             q_src = el_data[q_mvar].values
 
-        net[res_].loc[:, "q_mvar"] = q_src * scaling * element_in_service
+        net[res_]["q_mvar"] = (q_src * scaling * element_in_service).astype(np.float64)
 
         if is_controllable:
             net[res_].loc[controlled_elements, "q_mvar"] = ppc["gen"][gen_idx, QG] * gen_sign
     else:
-        net[res_].loc[:, "q_mvar"] = np.nan
+        net[res_]["q_mvar"] = np.nan
 
     return net
 
@@ -338,11 +339,11 @@ def write_p_dc_results_to_element(net: pandapowerNet, ppc, element):
 
     if element == "vsc":
         _is_elements[element] & (net.vsc.control_mode_dc == "p_mw")
-        net[res_].loc[:, "p_dc_mw"] = ppc[element][:, VSC_P_DC]
+        net[res_]["p_dc_mw"] = ppc[element][:, VSC_P_DC]
     else:
         scaling = element_data["scaling"].values if "scaling" in element_data else 1.0
         element_in_service = _is_elements[element]
-        net[res_].loc[:, "p_dc_mw"] = element_data["p_dc_mw"].values * scaling * element_in_service
+        net[res_]["p_dc_mw"] = (element_data["p_dc_mw"].values * scaling * element_in_service).astype(np.float64)
 
     return net
 
@@ -638,12 +639,12 @@ def _get_shunt_results(net: pandapowerNet, ppc, bus_lookup_aranged, bus_pq):
             p_shunt_step = net["shunt"]["p_mw"].values
             q_shunt_step = net["shunt"]["q_mvar"].values
         p_shunt = u_shunt**2 * p_shunt_step * shunt_is * v_ratio * step
-        net["res_shunt"].loc[:, "p_mw"] = p_shunt
+        net["res_shunt"]["p_mw"] = p_shunt
         p = np.hstack([p, p_shunt])
         if ac:
-            net["res_shunt"].loc[:, "vm_pu"] = u_shunt
+            net["res_shunt"]["vm_pu"] = u_shunt
             q_shunt = u_shunt**2 * q_shunt_step * shunt_is * v_ratio * step
-            net["res_shunt"].loc[:, "q_mvar"] = q_shunt
+            net["res_shunt"]["q_mvar"] = q_shunt
             q = np.hstack([q, q_shunt])
         b = np.hstack([b, s["bus"].values])
 
@@ -654,12 +655,12 @@ def _get_shunt_results(net: pandapowerNet, ppc, bus_lookup_aranged, bus_pq):
         u_ward = ppc["bus"][widx, VM]
         u_ward = np.nan_to_num(u_ward)
         p_ward = u_ward**2 * net["ward"]["pz_mw"].values * ward_is
-        net["res_ward"].loc[:, "p_mw"] = net["res_ward"]["p_mw"].values + p_ward
+        net["res_ward"]["p_mw"] = net["res_ward"]["p_mw"].values + p_ward
         p = np.hstack([p, p_ward])
         if ac:
-            net["res_ward"].loc[:, "vm_pu"] = u_ward
+            net["res_ward"]["vm_pu"] = u_ward
             q_ward = u_ward**2 * net["ward"]["qz_mvar"].values * ward_is
-            net["res_ward"].loc[:, "q_mvar"] = net["res_ward"]["q_mvar"].values + q_ward
+            net["res_ward"]["q_mvar"] = net["res_ward"]["q_mvar"].values + q_ward
             q = np.hstack([q, q_ward])
         b = np.hstack([b, w["bus"].values])
 
@@ -670,12 +671,12 @@ def _get_shunt_results(net: pandapowerNet, ppc, bus_lookup_aranged, bus_pq):
         u_xward = ppc["bus"][widx, VM]
         u_xward = np.nan_to_num(u_xward)
         p_xward = u_xward**2 * net["xward"]["pz_mw"].values * xward_is
-        net["res_xward"].loc[:, "p_mw"] = net["res_xward"]["p_mw"].values + p_xward
+        net["res_xward"]["p_mw"] = net["res_xward"]["p_mw"].values + p_xward
         p = np.hstack([p, p_xward])
         if ac:
-            net["res_xward"].loc[:, "vm_pu"] = u_xward
+            net["res_xward"]["vm_pu"] = u_xward
             q_xward = u_xward**2 * net["xward"]["qz_mvar"].values * xward_is
-            net["res_xward"].loc[:, "q_mvar"] = net["res_xward"]["q_mvar"].values + q_xward
+            net["res_xward"]["q_mvar"] = net["res_xward"]["q_mvar"].values + q_xward
             q = np.hstack([q, q_xward])
         b = np.hstack([b, xw["bus"].values])
 
@@ -692,7 +693,7 @@ def _get_shunt_results(net: pandapowerNet, ppc, bus_lookup_aranged, bus_pq):
             net["res_svc"].loc[svc_is, "vm_pu"] = ppc["bus"][svcidx[svc_is], VM]
             net["res_svc"].loc[svc_is, "va_degree"] = ppc["bus"][svcidx[svc_is], VA]
             q_svc = ppc["svc"][:, SVC_Q]
-            net["res_svc"].loc[:, "q_mvar"] = q_svc  # write all because of zeros
+            net["res_svc"]["q_mvar"] = q_svc  # write all because of zeros
             net["res_svc"].loc[svc_is, "x_ohm"] = ppc["svc"][svc_is, SVC_X_PU] * baseZ[svcidx[svc_is]]
             q = np.hstack([q, q_svc])
         b = np.hstack([b, svc["bus"].values])
@@ -711,7 +712,7 @@ def _get_shunt_results(net: pandapowerNet, ppc, bus_lookup_aranged, bus_pq):
             net["res_ssc"].loc[ssc_is, "vm_pu"] = ppc["bus"][sscidx[ssc_is], VM]
             net["res_ssc"].loc[ssc_is, "va_degree"] = ppc["bus"][sscidx[ssc_is], VA]
             q_ssc = ppc["ssc"][:, SSC_Q]
-            net["res_ssc"].loc[:, "q_mvar"] = q_ssc  # write all because of zeros
+            net["res_ssc"]["q_mvar"] = q_ssc  # write all because of zeros
             q = np.hstack([q, q_ssc])
         b = np.hstack([b, ssc["bus"].values])
 
@@ -728,14 +729,14 @@ def _get_shunt_results(net: pandapowerNet, ppc, bus_lookup_aranged, bus_pq):
         net["res_vsc"].loc[vsc_is, "vm_internal_dc_pu"] = ppc["bus_dc"][vsc_dc_tb, DC_VM]
         net["res_vsc"].loc[vsc_is, "vm_dc_pu"] = ppc["bus_dc"][vsc_dc_fb, DC_VM]
         p_vsc = ppc["vsc"][:, VSC_P]
-        net["res_vsc"].loc[:, "p_mw"] = p_vsc  # write all because of zeros
+        net["res_vsc"]["p_mw"] = p_vsc  # write all because of zeros
         p = np.hstack([p, p_vsc])
         if ac:
             net["res_vsc"].loc[vsc_is, "va_internal_degree"] = ppc["bus"][vsc_tb, VA]
             net["res_vsc"].loc[vsc_is, "vm_pu"] = ppc["bus"][vscidx[vsc_is], VM]
             net["res_vsc"].loc[vsc_is, "va_degree"] = ppc["bus"][vscidx[vsc_is], VA]
             q_vsc = ppc["vsc"][:, VSC_Q]
-            net["res_vsc"].loc[:, "q_mvar"] = q_vsc  # write all because of zeros
+            net["res_vsc"]["q_mvar"] = q_vsc  # write all because of zeros
             q = np.hstack([q, q_vsc])
         b = np.hstack([b, vsc["bus"].values])
 

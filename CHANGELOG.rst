@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [CHANGED] power flow results are written with column assignment instead of ``df.loc[:, column]``, which speeds up ``runpp``, ``rundcpp``, time series and contingency analysis of small and medium networks, with the same results
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
