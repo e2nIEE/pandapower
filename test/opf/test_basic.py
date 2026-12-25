@@ -743,6 +743,30 @@ def test_opf_init_pf_without_power_flow_solution():
     assert_frame_equal(net.res_bus, flat)
 
 
+@pytest.mark.parametrize("init", ["pf", "results"])
+def test_opf_starts_with_voltages_of_power_flow(init, monkeypatch):
+    # controllable loads, sgens and storages have no voltage setpoint: their buses start with the power flow result, too
+    net = _phase_shift_net(150, 150)
+    runpp(net)
+    vm_pu = net.res_bus.vm_pu.copy()
+    assert not np.allclose(vm_pu, 1, atol=1e-2)
+    captured = {}
+
+    class StopAfterCapturingX0(RuntimeError):
+        pass
+
+    def recording_pips(___, x0, *_, **__):
+        captured["solver_x0"] = x0.copy()
+        raise StopAfterCapturingX0
+
+    monkeypatch.setattr(pipsopf_solver_module, "pips", recording_pips)
+    with pytest.raises(StopAfterCapturingX0):
+        runopp(net, init=init)
+
+    nb = len(net.bus)
+    assert np.allclose(captured["solver_x0"][nb : 2 * nb], vm_pu)
+
+
 def test_opf_start_angles():
     net = _phase_shift_net(0)
     net.ext_grid["va_degree"] = 10.0

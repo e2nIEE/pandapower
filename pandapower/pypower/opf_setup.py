@@ -10,7 +10,7 @@
 
 from sys import stderr, stdout
 
-from numpy import any, arange, array, delete, full, inf, int64, nonzero, ones, pi, r_, unique
+from numpy import any, arange, array, delete, full, inf, nonzero, ones, pi, r_, unique
 from numpy import flatnonzero as find
 from scipy.sparse import csr_matrix as sparse
 from scipy.sparse import hstack
@@ -18,7 +18,7 @@ from scipy.sparse import hstack
 from pandapower.pypower.idx_brch import RATE_A
 from pandapower.pypower.idx_bus import BUS_TYPE, GS, PD, REF, VA, VM, VMAX, VMIN
 from pandapower.pypower.idx_cost import COST, MODEL, NCOST, POLYNOMIAL, PW_LINEAR
-from pandapower.pypower.idx_gen import GEN_BUS, PG, PMAX, PMIN, QG, QMAX, QMIN, VG
+from pandapower.pypower.idx_gen import GEN_BUS, PG, PMAX, PMIN, QG, QMAX, QMIN
 from pandapower.pypower.make_a_ang import makeAang
 from pandapower.pypower.make_a_pq import makeApq
 from pandapower.pypower.make_a_vl import makeAvl
@@ -126,10 +126,8 @@ def opf_setup(ppc, ppopt):
         stdout.write(errstr)
 
     ## set up initial variables and bounds
-    gbus = gen[:, GEN_BUS].astype(int64)
     Va = bus[:, VA] * (pi / 180.0)
     Vm = bus[:, VM].copy()
-    Vm[gbus] = gen[:, VG]  ## buses with gens, init Vm from gen data
     Pg = gen[:, PG] / baseMVA
     Qg = gen[:, QG] / baseMVA
     Pmin = gen[:, PMIN] / baseMVA
