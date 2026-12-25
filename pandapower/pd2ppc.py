@@ -236,6 +236,12 @@ def _pd2ppc(net: pandapowerNet, sequence=None, **kwargs):
     else:
         # sets buses out of service, which aren't connected to branches / REF buses
         _set_isolated_buses_out_of_service(net, ppc)
+        # the short-circuit calculation reads the final masks, so they have to match this net and
+        # leave out the elements at the isolated buses
+        if mode == "sc":
+            net["_is_elements_final"] = _select_is_elements_numba(
+                net, net._isolated_buses, net._isolated_buses_dc, sequence
+            )
 
     # we need to check this after checking connectivity (isolated vsc as DC slack cause change of DC_REF to DC_P)
     if "pf" in mode or "se" in mode or "dc" in mode:

@@ -128,5 +128,30 @@ def test_iec60909_on_single_branch(tolerance, case, values):
     assert np.allclose(net.res_bus_sc.ikss_ka, values, atol=1e-3)
 
 
+def test_check_connectivity_false_does_not_need_or_reuse_earlier_masks():
+    net = radial_grid()
+    calc_sc(net, check_connectivity=False)
+    expected = net.res_bus_sc.ikss_ka.copy()
+
+    net.line.loc[1, "in_service"] = False
+    calc_sc(net)
+    net.line.loc[1, "in_service"] = True
+    calc_sc(net, check_connectivity=False)
+
+    assert not expected.isna().any()
+    assert np.allclose(net.res_bus_sc.ikss_ka, expected)
+
+
+def test_check_connectivity_false_ignores_elements_at_isolated_buses():
+    net = radial_grid()
+    create_sgen(net, 3, p_mw=1, sn_mva=1, k=1.2)
+    net.line.loc[1, "in_service"] = False
+
+    calc_sc(net, check_connectivity=False)
+
+    assert not net.res_bus_sc.ikss_ka.iloc[:3].isna().any()
+    assert np.isnan(net.res_bus_sc.ikss_ka.iloc[3])
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-xs"])
