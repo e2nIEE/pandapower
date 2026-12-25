@@ -149,7 +149,7 @@ from pandapower.pypower.idx_vsc import (
     VSC_VALUE_DC,
     VSC_X,
 )
-from pandapower.pypower.make_s_bus import makeSbus
+from pandapower.pypower.make_s_bus import _get_dSload_dVm, makeSbus
 
 
 def newtonpf(Ybus, Sbus, V0, ref, pv, pq, ppci, options, makeYbus=None):
@@ -460,7 +460,9 @@ def newtonpf(Ybus, Sbus, V0, ref, pv, pq, ppci, options, makeYbus=None):
     # make initial guess for the slack
     slack = (gen[:, PG].sum() - bus[:, PD].sum()) / baseMVA
 
-    # evaluate F(x0)
+    # evaluate F(x0), with the voltage-dependent loads at the initial voltage (as in the iterations below)
+    if voltage_depend_loads:
+        Sbus = makeSbus(baseMVA, bus, gen, vm=Vm)
     any_facts_controllable = num_facts_controllable > 0
     F = _evaluate_Fx(
         Ybus + Ybus_svc + Ybus_tcsc + Ybus_ssc + Ybus_vsc, V, Sbus, ref, pv, pq, slack_weights, dist_slack, slack
@@ -593,6 +595,15 @@ def newtonpf(Ybus, Sbus, V0, ref, pv, pq, ppci, options, makeYbus=None):
             slack_weights,
             dist_slack,
         )
+
+        if voltage_depend_loads and npq:
+            # the voltage-dependent loads are part of F (Sbus = generation - load), so their derivative with
+            # respect to the voltage magnitude belongs to the P and Q rows of the pq buses
+            dS_dVm = _get_dSload_dVm(bus[pq], Vm[pq]) / baseMVA
+            rows = arange(npq)
+            J = J + csr_matrix(
+                (r_[dS_dVm.real, dS_dVm.imag], (r_[j3 + rows, j5 + rows], r_[j5 + rows, j5 + rows])), shape=J.shape
+            )
 
         if tdpf:
             # p.u. values for T, a1, a2, I, S

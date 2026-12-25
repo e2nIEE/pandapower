@@ -22,18 +22,19 @@ def _get_Sbus(baseMVA, bus, gen_on, Cg, vm=None):
 def _get_Sload(bus, vm):
     S_load = bus[:, PD] + 1j * bus[:, QD]
     if vm is not None:
-        ci = bus[:, CID_P]
-        cz = bus[:, CZD_P]
-        cp = 1 - ci - cz
-        volt_depend = cp + ci * vm + cz * vm**2
-        cz_q = bus[:, CZD_Q]
-        ci_q = bus[:, CID_Q]
-        cq = 1 - ci_q - cz_q
-        volt_depend_q = cq + ci_q * vm + cz_q * vm**2
-        S_load_real = S_load.real * volt_depend
-        S_load_imag = S_load.imag * volt_depend_q
-        S_load = S_load_real + S_load_imag * 1j
+        # PD / QD are the bus powers at rated voltage. CID_* / CZD_* are their constant-current and
+        # constant-impedance parts (MW / MVAr at rated voltage), the rest is constant power.
+        dv_i = vm - 1
+        dv_z = vm**2 - 1
+        p_load = S_load.real + bus[:, CID_P] * dv_i + bus[:, CZD_P] * dv_z
+        q_load = S_load.imag + bus[:, CID_Q] * dv_i + bus[:, CZD_Q] * dv_z
+        S_load = p_load + 1j * q_load
     return S_load
+
+
+def _get_dSload_dVm(bus, vm):
+    """Derivative of the voltage-dependent load of _get_Sload with respect to vm (MW / MVAr per p.u.)."""
+    return bus[:, CID_P] + 2 * vm * bus[:, CZD_P] + 1j * (bus[:, CID_Q] + 2 * vm * bus[:, CZD_Q])
 
 
 def _get_Cg(gen_on, bus):

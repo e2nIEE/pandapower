@@ -740,20 +740,19 @@ def _calc_pq_elements_and_add_on_ppc(net: pandapowerNet, ppc, sequence=None):
                     "be less or equal to 100%! "
                     "The same applies to const_z_q_percent + const_i_q_percent!"
                 )
-            for bus in set(tab["bus"]):
-                mask = (tab["bus"] == bus) & active
-                no_loads = sum(mask)
-                if not no_loads:
-                    continue
-                ci_sum = sum(tab["const_i_p_percent"][mask] / 100.0)
-                ppc["bus"][bus_lookup[bus], CID_P] = ci_sum / no_loads
-                cz_sum = sum(tab["const_z_p_percent"][mask] / 100.0)
-                ppc["bus"][bus_lookup[bus], CZD_P] = cz_sum / no_loads
-
-                ci_q_sum = sum(tab["const_i_q_percent"][mask] / 100.0)
-                ppc["bus"][bus_lookup[bus], CID_Q] = ci_q_sum / no_loads
-                cz_q_sum = sum(tab["const_z_q_percent"][mask] / 100.0)
-                ppc["bus"][bus_lookup[bus], CZD_Q] = cz_q_sum / no_loads
+            # sum the constant-current and constant-impedance parts of the loads (MW / MVAr at rated voltage) per
+            # ppc bus. PD / QD hold the total power of all elements at the bus, see _get_Sload in make_s_bus.py
+            zip_buses = bus_lookup[tab["bus"].values]
+            p_mw = tab["p_mw"].values * tab["scaling"].values * active
+            q_mvar = tab["q_mvar"].values * tab["scaling"].values * active
+            for col, share, power in (
+                (CID_P, "const_i_p_percent", p_mw),
+                (CZD_P, "const_z_p_percent", p_mw),
+                (CID_Q, "const_i_q_percent", q_mvar),
+                (CZD_Q, "const_z_q_percent", q_mvar),
+            ):
+                ppc["bus"][:, col] = 0.0
+                np.add.at(ppc["bus"][:, col], zip_buses, power * tab[share].values / 100.0)
 
         sign = -1 if element == "sgen" else 1
         if element == "motor":

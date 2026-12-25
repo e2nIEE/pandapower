@@ -126,9 +126,9 @@ def to_ppc(
         and allclose(net.load.const_i_q_percent.values, 0)
     ):
         logger.error(
-            "to_ppc() does not consider voltage depend loads. The z and i parts of "
-            "voltage depend loads are set to additional columns 13 and 14 but the p/q part"
-            " is still unchanged."
+            "to_ppc() does not consider voltage depend loads. The i and z parts of "
+            "voltage depend loads (MW and MVAr at rated voltage) are set to additional columns 13, 14 (p) and "
+            "16, 17 (q) but the p/q part is still unchanged."
         )
 
     #  do the conversion
