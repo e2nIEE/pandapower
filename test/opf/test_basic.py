@@ -7,9 +7,10 @@ from copy import deepcopy
 
 import numpy as np
 import pytest
+from pandas.testing import assert_frame_equal
 
 import pandapower.pypower.pipsopf_solver as pipsopf_solver_module
-from pandapower.auxiliary import OPFNotConverged
+from pandapower.auxiliary import LoadflowNotConverged, OPFNotConverged
 from pandapower.convert_format import convert_format
 from pandapower.create import (
     create_buses,
@@ -29,6 +30,7 @@ from pandapower.create._utils import add_column_to_df
 from pandapower.network import pandapowerNet
 from pandapower.networks import simple_four_bus_system
 from pandapower.pypower.opf_model import opf_model
+from pandapower.pypower.pipsopf_solver import _no_load_angles
 from pandapower.run import rundcopp, runopp, runpp
 from test.helper_functions import add_grid_connection
 
@@ -636,11 +638,122 @@ def test_trafo3w_loading():
     net.trafo3w.at[tidx, "shift_lv_degree"] = 120
     net.trafo3w.at[tidx, "shift_mv_degree"] = 80
 
-    # runopp(net, calculate_voltage_angles = True)  >> Doesn't converge
-    for init in ["pf", "flat"]:
-        runopp(net, calculate_voltage_angles=False, init=init)
-        assert net["OPF_converged"]
-    assert abs(net.res_trafo3w.loading_percent.values - 120) < 1e-3
+    for calculate_voltage_angles in [True, False]:
+        for init in ["pf", "flat"]:
+            runopp(net, calculate_voltage_angles=calculate_voltage_angles, init=init)
+            assert net["OPF_converged"]
+            assert abs(net.res_trafo3w.loading_percent.values - 120) < 1e-3
+
+
+def _phase_shift_net(*shift_degrees):
+    """Transformers in series from 110 kV to 20 kV and 0.4 kV, with a load and a controllable sgen behind each of them."""
+    net = pandapowerNet(name="_phase_shift_net")
+    vn_kv = [110.0, 20.0, 0.4][: len(shift_degrees) + 1]
+    buses = create_buses(net, len(vn_kv), vn_kv=vn_kv, min_vm_pu=0.9, max_vm_pu=1.1)
+    create_ext_grid(net, buses[0], min_p_mw=-100, max_p_mw=100, min_q_mvar=-100, max_q_mvar=100)
+    create_poly_cost(net, 0, "ext_grid", cp1_eur_per_mw=2)
+    for hv_bus, lv_bus, shift, sn_mva in zip(buses, buses[1:], shift_degrees, [25.0, 0.63]):
+        create_transformer_from_parameters(
+            net,
+            hv_bus,
+            lv_bus,
+            sn_mva=sn_mva,
+            vn_hv_kv=net.bus.vn_kv.at[hv_bus],
+            vn_lv_kv=net.bus.vn_kv.at[lv_bus],
+            vk_percent=10,
+            vkr_percent=0.5,
+            pfe_kw=0.5,
+            i0_percent=0.05,
+            shift_degree=shift,
+        )
+        create_load(net, lv_bus, p_mw=0.5 * sn_mva, q_mvar=0.1 * sn_mva)
+        sgen = create_sgen(
+            net,
+            lv_bus,
+            p_mw=0,
+            controllable=True,
+            min_p_mw=0,
+            max_p_mw=0.3 * sn_mva,
+            min_q_mvar=-0.1 * sn_mva,
+            max_q_mvar=0.1 * sn_mva,
+        )
+        create_poly_cost(net, sgen, "sgen", cp1_eur_per_mw=1)
+    return net
+
+
+def _assert_same_voltages_as_runpp(net):
+    vm_pu, va_degree = net.res_bus.vm_pu.copy(), net.res_bus.va_degree.copy()
+    net.sgen[["p_mw", "q_mvar"]] = net.res_sgen[["p_mw", "q_mvar"]]
+    net.ext_grid["vm_pu"] = vm_pu[net.ext_grid.bus].values
+    runpp(net, calculate_voltage_angles=True, trafo_model="t")
+    assert np.allclose(net.res_bus.vm_pu, vm_pu, atol=1e-4)
+    assert np.allclose(net.res_bus.va_degree, va_degree, atol=1e-2)
+
+
+@pytest.mark.parametrize("init", ["flat", "pf"])
+@pytest.mark.parametrize("shift_degrees", [(30,), (150,), (180,), (330,), (150, 150), (150, 330)])
+def test_opf_trafo_phase_shift(shift_degrees, init):
+    # see #1016, #1101, #1377 and #2609
+    net = _phase_shift_net(*shift_degrees)
+    runopp(net, init=init, calculate_voltage_angles=False)
+    cost, vm_pu = net.res_cost, net.res_bus.vm_pu.copy()
+
+    runopp(net, init=init)
+    assert np.isclose(net.res_cost, cost, rtol=1e-3)
+    assert np.allclose(net.res_bus.vm_pu, vm_pu, atol=1e-2)
+    _assert_same_voltages_as_runpp(net)
+
+
+@pytest.mark.parametrize("init", ["flat", "pf"])
+def test_opf_trafo_phase_shift_with_angle_limits(init):
+    # the voltage angle at the last bus is about -300 degrees, the power flow returns 60 degrees
+    net = _phase_shift_net(150, 150)
+    net.trafo["min_angle_degree"], net.trafo["max_angle_degree"] = 145.0, 155.0
+    runopp(net, init=init)
+    assert abs(net.res_bus.va_degree.iloc[-1] - 60) < 5
+    _assert_same_voltages_as_runpp(net)
+
+
+@pytest.mark.parametrize("init", ["flat", "pf"])
+def test_opf_phase_shifter_in_ring(init):
+    # the phase shifts of a ring do not add up to zero: the start is a compromise between its branches
+    net = _phase_shift_net(150)
+    ring_bus = create_buses(net, 1, vn_kv=20.0, min_vm_pu=0.9, max_vm_pu=1.1)[0]
+    create_lines(net, [1], [ring_bus], 2.0, std_type="NA2XS2Y 1x240 RM/25 12/20 kV")
+    create_transformer_from_parameters(
+        net, 1, ring_bus, 10.0, 20.0, 20.0, vk_percent=8, vkr_percent=0.4, pfe_kw=0, i0_percent=0, shift_degree=5
+    )
+    create_load(net, ring_bus, p_mw=2)
+    runopp(net, init=init)
+    _assert_same_voltages_as_runpp(net)
+
+
+def test_opf_init_pf_without_power_flow_solution():
+    net = _phase_shift_net(150)
+    end = create_buses(net, 1, vn_kv=20.0, min_vm_pu=0.9, max_vm_pu=1.1)[0]
+    create_lines(net, [1], [end], 40.0, std_type="NA2XS2Y 1x95 RM/25 12/20 kV")
+    create_load(net, end, p_mw=16, q_mvar=6)
+    create_sgen(net, end, p_mw=0, controllable=True, min_p_mw=0, max_p_mw=16, min_q_mvar=-8, max_q_mvar=8)
+    with pytest.raises(LoadflowNotConverged):
+        runpp(net)
+
+    runopp(net, init="flat")
+    flat = net.res_bus.copy()
+    runopp(net, init="pf")
+    assert_frame_equal(net.res_bus, flat)
+
+
+def test_opf_start_angles():
+    net = _phase_shift_net(0)
+    net.ext_grid["va_degree"] = 10.0
+    runopp(net)
+    ppci = net._ppc_opf
+    assert np.array_equal(_no_load_angles(ppci["bus"], ppci["branch"]), np.full(2, 10.0 * (np.pi / 180)))
+
+    net = _phase_shift_net(150, 150)
+    runopp(net)
+    ppci = net._ppc_opf
+    assert np.allclose(np.degrees(_no_load_angles(ppci["bus"], ppci["branch"])), [0, -150, -300])
 
 
 def test_dcopf_poly(simple_opf_test_net):

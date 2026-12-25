@@ -8,19 +8,39 @@
 
 """Solves AC optimal power flow using PIPS."""
 
-from numpy import conj, exp, inf, int64, ones, pi, r_, zeros
+from numpy import absolute, conj, exp, full, inf, int64, ones, pi, r_, rint, zeros
 from numpy import flatnonzero as find
 
-from pandapower.pypower.idx_brch import F_BUS, MU_SF, MU_ST, PF, PT, QF, QT, RATE_A, T_BUS
+from pandapower.pypower.dcpf import dcpf
+from pandapower.pypower.idx_brch import BR_R, BR_X, F_BUS, MU_SF, MU_ST, PF, PT, QF, QT, RATE_A, SHIFT, T_BUS
 from pandapower.pypower.idx_bus import BUS_TYPE, LAM_P, LAM_Q, MU_VMAX, MU_VMIN, REF, VA, VM
 from pandapower.pypower.idx_cost import MODEL, NCOST, PW_LINEAR
 from pandapower.pypower.idx_gen import GEN_BUS, MU_PMAX, MU_PMIN, MU_QMAX, MU_QMIN, PG, QG, VG
+from pandapower.pypower.make_b_dc import makeBdc
 from pandapower.pypower.make_y_bus import makeYbus
 from pandapower.pypower.opf_consfcn import opf_consfcn
 from pandapower.pypower.opf_costfcn import opf_costfcn
 from pandapower.pypower.opf_hessfcn import opf_hessfcn
 from pandapower.pypower.pips import pips
 from pandapower.pypower.util import sub2ind
+
+
+def _no_load_angles(bus, branch):
+    """
+    Voltage angles in radians without any load: the reference angle, moved by the phase shifts of the transformers.
+
+    They are the start of the OPF. The solver rarely converges if the start ignores a phase shift of 150 degrees, as
+    transformers of vector group Dyn5 have.
+    """
+    is_ref = bus[:, BUS_TYPE] == REF
+    if not branch[:, SHIFT].any():
+        return full(bus.shape[0], bus[is_ref, VA][0] * (pi / 180))
+    # DC power flow without injections. The impedance is used because the reactance of a branch can be zero.
+    branch = branch.copy()
+    branch[:, BR_X] = absolute(branch[:, BR_R] + 1j * branch[:, BR_X])
+    Bbus, _, Pbusinj, *_ = makeBdc(bus, branch)
+    others = find(~is_ref)
+    return dcpf(Bbus, -Pbusinj, bus[:, VA] * (pi / 180), find(is_ref), others[:0], others)
 
 
 def pipsopf_solver(om, ppopt, out_opt=None):
@@ -113,14 +133,13 @@ def pipsopf_solver(om, ppopt, out_opt=None):
     Ybus, Yf, Yt = makeYbus(baseMVA, bus, branch)
 
     ## try to select an interior initial point if init is not available from a previous powerflow
+    va0 = _no_load_angles(bus, branch)
     if init not in ("pf", "results"):
         ll, uu = xmin.copy(), xmax.copy()
         ll[xmin == -inf] = -1e10  ## replace Inf with numerical proxies
         uu[xmax == inf] = 1e10
         x0 = (ll + uu) / 2
-        Varefs = bus[bus[:, BUS_TYPE] == REF, VA] * (pi / 180)
-        ## angles set to first reference angle
-        x0[vv["i1"]["Va"] : vv["iN"]["Va"]] = Varefs[0]
+        x0[vv["i1"]["Va"] : vv["iN"]["Va"]] = va0
         if ny > 0:
             ipwl = find(gencost[:, MODEL] == PW_LINEAR)
             #         PQ = r_[gen[:, PMAX], gen[:, QMAX]]
@@ -130,6 +149,10 @@ def pipsopf_solver(om, ppopt, out_opt=None):
             ]  ## largest y-value in CCV data
             x0[vv["i1"]["y"] : vv["iN"]["y"]] = max(c) + 0.1 * abs(max(c))
     #        x0[vv["i1"]["y"]:vv["iN"]["y"]] = c + 0.1 * abs(c)
+    else:
+        ## power flow results are between -180 and 180 degrees, but angle difference limits need angles without jumps
+        va = x0[vv["i1"]["Va"] : vv["iN"]["Va"]]
+        x0[vv["i1"]["Va"] : vv["iN"]["Va"]] = va + 2 * pi * rint((va0 - va) / (2 * pi))
 
     ## find branches with flow limits
     il = find((branch[:, RATE_A] != 0) & (branch[:, RATE_A] < 1e10))
@@ -160,7 +183,7 @@ def pipsopf_solver(om, ppopt, out_opt=None):
 
     ##-----  calculate return values  -----
     ## update voltages & generator outputs
-    bus[:, VA] = Va * 180 / pi
+    bus[:, VA] = (Va - 2 * pi * rint(Va / (2 * pi))) * 180 / pi  # between -180 and 180 degrees, like the power flow
     bus[:, VM] = Vm
     gen[:, PG] = Pg * baseMVA
     gen[:, QG] = Qg * baseMVA
