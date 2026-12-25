@@ -56,6 +56,9 @@ def _optimal_powerflow(net: pandapowerNet, verbose, suppress_warnings, **kwargs)
 
     if init == "pf":
         ppci = _run_pf_before_opf(net, ppci)
+        if not ppci["success"]:
+            logger.warning("The power flow before the OPF did not converge. The OPF uses a flat start instead.")
+            ppopt["INIT"] = "flat"
     if suppress_warnings:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -120,4 +123,6 @@ def _run_pf_before_opf(net: pandapowerNet, ppci):
     net._options["tolerance"] = 1e-8
     net._options["max_iteration"] = 10
     net._options["algorithm"] = "nr"
+    # like runpp with init="auto": the phase shifts of transformers can prevent convergence from a flat start
+    net._options["init_va_degree"] = "dc" if net._options["calculate_voltage_angles"] else "flat"
     return _run_newton_raphson_pf(ppci, net["_options"])

@@ -3,6 +3,8 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``runopp`` rarely converged if ``shift_degree`` of a transformer is not zero, and hardly ever for 150 degrees (vector groups Dyn5, YNd5), because its start ignored the phase shifts. The voltage angles now start at the angle of the reference bus, moved by the phase shifts. Networks without phase shifts are not affected (#1016, #1101, #1377, #2609)
+- [FIXED] ``runopp`` with ``init="pf"`` considers the phase shifts of transformers in the power flow before the OPF, and uses a flat start if this power flow does not converge, instead of its last iteration
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

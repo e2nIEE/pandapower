@@ -553,11 +553,12 @@ def runopp(
             Starting solution vector (x0) for opf calculations is determined by this flag. Options are:
 
             - "flat" (default)
-                starting vector is (upper bound - lower bound) / 2
+                starting vector is (upper bound + lower bound) / 2. The voltage angles start at the angle of the
+                reference bus, moved by the phase shifts of the transformers.
             - "pf"
                 a power flow is executed prior to the opf and the pf solution is the starting vector.
                 This may improve convergence, but takes a longer runtime (which are probably neglectable for opf
-                calculations)
+                calculations). If the power flow does not converge, "flat" is used.
             - "results"
                 voltage magnitude vector is taken from result table
 
