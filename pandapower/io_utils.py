@@ -635,7 +635,7 @@ class FromSerializableRegistry:
         if is_multiindex:
             try:
                 if len(ser) == 0:
-                    ser.index = pd.MultiIndex.from_tuples([], names=index_names, dtype=np.int64)
+                    ser.index = pd.MultiIndex.from_frame(pd.DataFrame(columns=index_names, dtype=np.int64))
                 else:
                     ser.index = pd.MultiIndex.from_tuples(pd.Series(ser.index).apply(literal_eval).tolist())
             except Exception:  # noqa: BLE001
