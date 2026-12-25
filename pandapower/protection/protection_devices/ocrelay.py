@@ -190,14 +190,24 @@ class OCRelay(ProtectionDevice):
                 self.I_gg = float(self.pickup_current_manual.I_g.iloc[self.switch_index])
                 self.I_s = float(self.pickup_current_manual.I_s.iloc[self.switch_index])
             self._select_k_alpha()
-            # calculate time grading first for DTOC part to obtain t_g and t_gg
-            self.time_grading = time_grading(net, [self.time_settings[0], self.time_settings[1], self.time_settings[2]])
-            self.t_g = float(self.time_grading.t_g[self.switch_index])
-            self.t_gg = float(self.time_grading.t_gg[self.switch_index])
-            # calculate time grading again for IDMT part to obtain t_grade and tms
-            self.time_grading = time_grading(net, [self.time_settings[3], self.time_settings[4]])
-            self.tms = float(self.time_grading.t_gg[self.switch_index])
-            self.t_grade = float(self.time_grading.t_g[self.switch_index])
+            if isinstance(self.time_settings, pd.DataFrame):
+                # manual time settings contain t_gg, t_g, tms and t_grade of each switch
+                self.time_grading = time_grading(net, self.time_settings)
+                self.t_g = float(self.time_grading.t_g[self.switch_index])
+                self.t_gg = float(self.time_grading.t_gg[self.switch_index])
+                self.tms = float(self.time_grading.tms[self.switch_index])
+                self.t_grade = float(self.time_grading.t_grade[self.switch_index])
+            else:
+                # calculate time grading first for DTOC part to obtain t_g and t_gg
+                self.time_grading = time_grading(
+                    net, [self.time_settings[0], self.time_settings[1], self.time_settings[2]]
+                )
+                self.t_g = float(self.time_grading.t_g[self.switch_index])
+                self.t_gg = float(self.time_grading.t_gg[self.switch_index])
+                # calculate time grading again for IDMT part to obtain t_grade and tms
+                self.time_grading = time_grading(net, [self.time_settings[3], self.time_settings[4]])
+                self.tms = float(self.time_grading.t_gg[self.switch_index])
+                self.t_grade = float(self.time_grading.t_g[self.switch_index])
 
     def _select_k_alpha(self):
         if self.curve_type == "standard_inverse":
@@ -474,7 +484,7 @@ def time_grading(net: pandapowerNet, time_settings):
             protection_time_settings["t_g"] = time_settings["t_grade"]
             protection_time_settings["t_gg"] = time_settings["tms"]
 
-        if time_settings.columns.values.tolist() == ["switch_id", "t_gg", "t_gg", "tms", "t_grade"]:
+        if time_settings.columns.values.tolist() == ["switch_id", "t_gg", "t_g", "tms", "t_grade"]:
             protection_time_settings["switch_id"] = time_settings["switch_id"]
             protection_time_settings["t_g"] = time_settings["t_g"]
             protection_time_settings["t_gg"] = time_settings["t_gg"]

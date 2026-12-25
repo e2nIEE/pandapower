@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``OCRelay`` of type IDTOC with manual ``time_settings`` (DataFrame with the columns ``switch_id``, ``t_gg``, ``t_g``, ``tms``, ``t_grade``) failed with ``KeyError: 0``, and ``time_grading`` returned an empty table for these columns, as it compared them with a list that contained ``t_gg`` twice
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
