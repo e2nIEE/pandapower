@@ -18,8 +18,10 @@ def control_diagnostic(net: pandapowerNet, respect_in_service=True):
     Diagnostic function to find obvious mistakes in control data
     """
     # --- find and log same type controllers connected to same elements
-    indices = list(net.controller.index)
-    for idx in indices:
+    reported = set()
+    for idx in net.controller.index:
+        if idx in reported:
+            continue
         current_controller = net.controller.object.loc[idx]
         parameters = (
             deepcopy(current_controller.matching_params) if "matching_params" in current_controller.__dict__ else {}
@@ -34,8 +36,7 @@ def control_diagnostic(net: pandapowerNet, respect_in_service=True):
                 f"Same type and same matching parameters controllers {[f'{i}' for i in same_type_existing_ctrl]} could "
                 f"affect convergence."
             )
-            for val in same_type_existing_ctrl:
-                indices.remove(val)
+            reported.update(same_type_existing_ctrl)
 
     # --- find trafo controller of the same trafo
     trafo_ctrl = []
@@ -43,7 +44,10 @@ def control_diagnostic(net: pandapowerNet, respect_in_service=True):
         current_controller = net.controller.object.loc[idx]
         if issubclass(type(current_controller), TrafoController):
             trafo_ctrl += [idx]
+    reported = set()
     for idx in trafo_ctrl:
+        if idx in reported:
+            continue
         current_controller = net.controller.object.loc[idx]
         parameters = {"element_index": current_controller.element_index, "element": current_controller.element}
         if respect_in_service:
@@ -56,8 +60,7 @@ def control_diagnostic(net: pandapowerNet, respect_in_service=True):
                 f"Trafo Controllers {[f'{i}' for i in trafo_ctrl_at_same_trafo]} at the {parameters['element']} "
                 f"transformer {parameters['element_index']} probably could affect convergence."
             )
-            for val in trafo_ctrl_at_same_trafo:
-                trafo_ctrl.remove(val)
+            reported.update(trafo_ctrl_at_same_trafo)
 
 
 def trafo_characteristic_table_diagnostic(net: pandapowerNet):
