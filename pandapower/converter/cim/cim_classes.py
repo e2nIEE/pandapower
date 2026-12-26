@@ -830,7 +830,7 @@ class CimParser:
                 return "tp_bd"
             elif "/Operation-EU/" in one_profile:
                 return "op"
-            elif "/ShortCircuit-EU/" in one_profile:
+            elif "/ShortCircuit-EU/" in one_profile or "/LTDS/ShortCircuit/" in one_profile:
                 return "sc"
             elif "/Dynamics/" in one_profile:
                 return "dy"
