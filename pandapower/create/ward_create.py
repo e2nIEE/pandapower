@@ -103,7 +103,7 @@ def create_wards(
     """
     _check_multiple_elements(net, buses)
 
-    index = _get_multiple_index_with_check(net, "storage", index, len(buses))
+    index = _get_multiple_index_with_check(net, "ward", index, len(buses))
 
     entries = {
         "name": name,

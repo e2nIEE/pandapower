@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``create_wards`` took the indices of new wards from ``net.storage`` instead of ``net.ward``: without a given index it reused the indices of existing wards, a given index of an existing ward overwrote it and an index of an existing storage was refused
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
