@@ -56,6 +56,29 @@ def _make_hashable(obj):
     return obj
 
 
+def _switch_row(table: pd.DataFrame, switch_index) -> pd.Series:
+    # select the settings of a switch by its 'switch_id' (a column, or the index if the index is named 'switch_id'),
+    # not by the row position
+    if "switch_id" in table.columns:
+        ids = table["switch_id"]
+    elif table.index.name == "switch_id":
+        ids = table.index.to_series(index=table.index)
+    else:
+        raise ValueError(
+            "the relay settings need a 'switch_id' column (or an index named 'switch_id') with the switch indices, "
+            f"found the columns {list(table.columns)}"
+        )
+    numeric_ids = pd.to_numeric(ids, errors="coerce")
+    if numeric_ids.isna().any():
+        raise ValueError(f"the 'switch_id' values of the relay settings must be switch indices, found {list(ids)}")
+    rows = table.loc[(numeric_ids == switch_index).to_numpy()]
+    if len(rows) != 1:
+        raise ValueError(
+            f"expected exactly one row with switch_id {switch_index} in the relay settings, found {len(rows)}"
+        )
+    return rows.iloc[0]
+
+
 class OCRelay(ProtectionDevice):
     """
     OC Relay used in circuit protection
@@ -161,43 +184,43 @@ class OCRelay(ProtectionDevice):
 
         if self.oc_relay_type == "DTOC":
             if self.pickup_current_manual is None:
-                self.I_g = float(net_sc.line.max_i_ka.iloc[line_idx]) * self.overload_factor * self.ct_current_factor
-                self.I_gg = float(net_sc.res_line_sc.ikss_ka.iloc[line_idx]) * self.safety_factor
+                self.I_g = float(net_sc.line.max_i_ka.at[line_idx]) * self.overload_factor * self.ct_current_factor
+                self.I_gg = float(net_sc.res_line_sc.ikss_ka.at[line_idx]) * self.safety_factor
             else:
-                self.I_g = float(self.pickup_current_manual.I_g.iloc[self.switch_index])
-                self.I_gg = float(self.pickup_current_manual.I_g.iloc[self.switch_index])
+                self.I_g = float(_switch_row(self.pickup_current_manual, self.switch_index).I_g)
+                self.I_gg = float(_switch_row(self.pickup_current_manual, self.switch_index).I_g)
             self.time_grading = time_grading(net, self.time_settings)
-            self.t_g = float(self.time_grading.t_g[self.switch_index])
-            self.t_gg = float(self.time_grading.t_gg[self.switch_index])
+            self.t_g = float(_switch_row(self.time_grading, self.switch_index).t_g)
+            self.t_gg = float(_switch_row(self.time_grading, self.switch_index).t_gg)
 
         if self.oc_relay_type == "IDMT":
             if self.pickup_current_manual is None:
-                self.I_s = float(net_sc.line.max_i_ka.iloc[line_idx]) * self.inverse_overload_factor
+                self.I_s = float(net_sc.line.max_i_ka.at[line_idx]) * self.inverse_overload_factor
             else:
-                self.I_s = float(self.pickup_current_manual.I_s.iloc[self.switch_index])
+                self.I_s = float(_switch_row(self.pickup_current_manual, self.switch_index).I_s)
             self._select_k_alpha()
             self.time_grading = time_grading(net, self.time_settings)
-            self.t_grade = float(self.time_grading.t_g[self.switch_index])
-            self.tms = float(self.time_grading.t_gg[self.switch_index])
+            self.t_grade = float(_switch_row(self.time_grading, self.switch_index).t_g)
+            self.tms = float(_switch_row(self.time_grading, self.switch_index).t_gg)
 
         if self.oc_relay_type == "IDTOC":
             if self.pickup_current_manual is None:
-                self.I_g = float(net_sc.line.max_i_ka.iloc[line_idx]) * self.overload_factor * self.ct_current_factor
-                self.I_gg = float(net_sc.res_line_sc.ikss_ka.iloc[line_idx]) * self.safety_factor
-                self.I_s = float(net_sc.line.max_i_ka.iloc[line_idx]) * self.inverse_overload_factor
+                self.I_g = float(net_sc.line.max_i_ka.at[line_idx]) * self.overload_factor * self.ct_current_factor
+                self.I_gg = float(net_sc.res_line_sc.ikss_ka.at[line_idx]) * self.safety_factor
+                self.I_s = float(net_sc.line.max_i_ka.at[line_idx]) * self.inverse_overload_factor
             else:
-                self.I_g = float(self.pickup_current_manual.I_g.iloc[self.switch_index])
-                self.I_gg = float(self.pickup_current_manual.I_g.iloc[self.switch_index])
-                self.I_s = float(self.pickup_current_manual.I_s.iloc[self.switch_index])
+                self.I_g = float(_switch_row(self.pickup_current_manual, self.switch_index).I_g)
+                self.I_gg = float(_switch_row(self.pickup_current_manual, self.switch_index).I_g)
+                self.I_s = float(_switch_row(self.pickup_current_manual, self.switch_index).I_s)
             self._select_k_alpha()
             # calculate time grading first for DTOC part to obtain t_g and t_gg
             self.time_grading = time_grading(net, [self.time_settings[0], self.time_settings[1], self.time_settings[2]])
-            self.t_g = float(self.time_grading.t_g[self.switch_index])
-            self.t_gg = float(self.time_grading.t_gg[self.switch_index])
+            self.t_g = float(_switch_row(self.time_grading, self.switch_index).t_g)
+            self.t_gg = float(_switch_row(self.time_grading, self.switch_index).t_gg)
             # calculate time grading again for IDMT part to obtain t_grade and tms
             self.time_grading = time_grading(net, [self.time_settings[3], self.time_settings[4]])
-            self.tms = float(self.time_grading.t_gg[self.switch_index])
-            self.t_grade = float(self.time_grading.t_g[self.switch_index])
+            self.tms = float(_switch_row(self.time_grading, self.switch_index).t_gg)
+            self.t_grade = float(_switch_row(self.time_grading, self.switch_index).t_g)
 
     def _select_k_alpha(self):
         if self.curve_type == "standard_inverse":
