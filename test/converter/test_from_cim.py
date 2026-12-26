@@ -1905,5 +1905,95 @@ def test_fullgrid_cgmes3_lines():
     assert net.line["in_service"].all()
 
 
+def test_ltds_short_circuit_profile(tmp_path):
+    eq_xml = """<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns:cim="http://iec.ch/TC57/CIM100#"
+         xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#"
+         xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <md:FullModel rdf:about="urn:uuid:1">
+    <md:Model.profile>http://ofgem.gov.uk/ns/CIM/LTDS/Equipment/3.0</md:Model.profile>
+  </md:FullModel>
+  <cim:BaseVoltage rdf:about="#_bv1">
+    <cim:IdentifiedObject.name>11 kV</cim:IdentifiedObject.name>
+    <cim:BaseVoltage.nominalVoltage>11.0</cim:BaseVoltage.nominalVoltage>
+  </cim:BaseVoltage>
+  <cim:GeographicalRegion rdf:about="#_gr1">
+    <cim:IdentifiedObject.name>GR1</cim:IdentifiedObject.name>
+  </cim:GeographicalRegion>
+  <cim:SubGeographicalRegion rdf:about="#_sgr1">
+    <cim:IdentifiedObject.name>SGR1</cim:IdentifiedObject.name>
+    <cim:SubGeographicalRegion.Region rdf:resource="#_gr1"/>
+  </cim:SubGeographicalRegion>
+  <cim:Substation rdf:about="#_sub1">
+    <cim:IdentifiedObject.name>Sub1</cim:IdentifiedObject.name>
+    <cim:Substation.Region rdf:resource="#_sgr1"/>
+  </cim:Substation>
+  <cim:VoltageLevel rdf:about="#_vl1">
+    <cim:IdentifiedObject.name>VL1</cim:IdentifiedObject.name>
+    <cim:VoltageLevel.BaseVoltage rdf:resource="#_bv1"/>
+    <cim:VoltageLevel.Substation rdf:resource="#_sub1"/>
+  </cim:VoltageLevel>
+  <cim:ConnectivityNode rdf:about="#_cn1">
+    <cim:IdentifiedObject.name>CN1</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_vl1"/>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:about="#_cn2">
+    <cim:IdentifiedObject.name>CN2</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_vl1"/>
+  </cim:ConnectivityNode>
+  <cim:ACLineSegment rdf:about="#_line1">
+    <cim:IdentifiedObject.name>Line1</cim:IdentifiedObject.name>
+    <cim:ConductingEquipment.BaseVoltage rdf:resource="#_bv1"/>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_vl1"/>
+    <cim:Conductor.length>2.0</cim:Conductor.length>
+    <cim:ACLineSegment.r>0.2</cim:ACLineSegment.r>
+    <cim:ACLineSegment.x>0.4</cim:ACLineSegment.x>
+    <cim:ACLineSegment.bch>0.0</cim:ACLineSegment.bch>
+    <cim:ACLineSegment.gch>0.0</cim:ACLineSegment.gch>
+  </cim:ACLineSegment>
+  <cim:Terminal rdf:about="#_t1">
+    <cim:IdentifiedObject.name>T1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_cn1"/>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_line1"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_t2">
+    <cim:IdentifiedObject.name>T2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_cn2"/>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_line1"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+</rdf:RDF>"""
+
+    sc_xml = """<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns:cim="http://iec.ch/TC57/CIM100#"
+         xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#"
+         xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <md:FullModel rdf:about="urn:uuid:2">
+    <md:Model.profile>http://ofgem.gov.uk/ns/CIM/LTDS/ShortCircuit/3.0</md:Model.profile>
+  </md:FullModel>
+  <cim:ACLineSegment rdf:about="#_line1">
+    <cim:ACLineSegment.r0>0.5</cim:ACLineSegment.r0>
+    <cim:ACLineSegment.x0>1.5</cim:ACLineSegment.x0>
+  </cim:ACLineSegment>
+</rdf:RDF>"""
+
+    eq_path = tmp_path / "EQ.xml"
+    sc_path = tmp_path / "SC.xml"
+    eq_path.write_text(eq_xml, encoding="utf-8")
+    sc_path.write_text(sc_xml, encoding="utf-8")
+
+    parser = CimParser(cgmes_version="ltds")
+    parser.parse_files([str(sc_path)])
+    assert parser.cim["sc"]["ACLineSegment"]["rdfId"].tolist() == ["_line1"]
+    assert parser.cim["sc"]["ACLineSegment"]["r0"].tolist() == ["0.5"]
+    assert parser.cim["sc"]["ACLineSegment"]["x0"].tolist() == ["1.5"]
+
+    net = from_cim(file_list=[str(eq_path), str(sc_path)], cgmes_version="ltds", create_tap_controller=False)
+    assert len(net.line.index) == 1
+    assert net.line.loc[0, "r0_ohm_per_km"] == pytest.approx(0.25)
+    assert net.line.loc[0, "x0_ohm_per_km"] == pytest.approx(0.75)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-xs"])
