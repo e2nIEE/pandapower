@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 
 from pandapower.create import create_buses, create_ext_grid, create_lines, create_loads, create_switches
@@ -56,6 +57,51 @@ def test_oc_relay_idtoc():
     assert protection_results.trip_melt_time_s.at[0] == 1.4
     assert protection_results.trip_melt_time_s.at[2] == 1.1
     assert protection_results.trip_melt_time_s.at[4] == 0.07
+
+
+def test_oc_relay_dtoc_manual_pickup_current():
+    # I> = 0.5 kA and I>> = 5 kA: a fault current between both values must trip with t>, not t>>
+    net = oc_relay_net()
+    pickup = pd.DataFrame({"switch_id": range(6), "I_gg": [5.0] * 6, "I_g": [0.5] * 6})
+    relays = [
+        OCRelay(net, switch_index=k, oc_relay_type="DTOC", time_settings=[0.07, 0.5, 0.3], pickup_current_manual=pickup)
+        for k in range(6)
+    ]
+    assert all(relay.I_g == 0.5 for relay in relays)
+    assert all(relay.I_gg == 5.0 for relay in relays)
+
+    net_sc = create_sc_bus(net, sc_line_id=4, sc_fraction=0.5)
+    calc_sc(net_sc, bus=max(net_sc.bus.index), branch_results=True)
+    protection_results = calculate_protection_times(net_sc, scenario="sc")
+    assert 0.5 < protection_results.activation_parameter_value.at[4] < 5.0
+    # trips with the time of the first stage t> (0.8 s for switch 4), not with t>> = 0.07 s
+    assert protection_results.trip_melt_time_s.at[4] == relays[4].t_g == 0.8
+
+
+def test_oc_relay_idtoc_manual_pickup_current():
+    net = oc_relay_net()
+    net.switch.type = "CB_IDTOC"
+    pickup = pd.DataFrame({"switch_id": range(6), "I_gg": [5.0] * 6, "I_g": [0.5] * 6, "I_s": [0.2] * 6})
+    relays = [
+        OCRelay(
+            net,
+            switch_index=k,
+            oc_relay_type="IDTOC",
+            time_settings=[0.07, 0.5, 0.3, 1, 0.5],
+            pickup_current_manual=pickup,
+        )
+        for k in range(6)
+    ]
+    assert all(relay.I_g == 0.5 for relay in relays)
+    assert all(relay.I_gg == 5.0 for relay in relays)
+    assert all(relay.I_s == 0.2 for relay in relays)
+
+    net_sc = create_sc_bus(net, sc_line_id=4, sc_fraction=0.5)
+    calc_sc(net_sc, bus=max(net_sc.bus.index), branch_results=True)
+    protection_results = calculate_protection_times(net_sc, scenario="sc")
+    assert 0.5 < protection_results.activation_parameter_value.at[4] < 5.0
+    # trips with the time of the first stage t> (0.8 s for switch 4), not with t>> = 0.07 s
+    assert protection_results.trip_melt_time_s.at[4] == relays[4].t_g == 0.8
 
 
 @pytest.mark.skipif(not MATPLOTLIB_INSTALLED, reason="requires matplotlib")
