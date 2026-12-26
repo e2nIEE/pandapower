@@ -1,9 +1,10 @@
 import numpy as np
+import pandas as pd
 import pytest
 
 from pandapower.create import create_buses, create_ext_grid, create_lines, create_loads, create_switches
 from pandapower.network import pandapowerNet
-from pandapower.protection.protection_devices.ocrelay import OCRelay
+from pandapower.protection.protection_devices.ocrelay import OCRelay, time_grading
 from pandapower.protection.run_protection import calculate_protection_times
 from pandapower.protection.utility_functions import create_sc_bus, plot_tripped_grid_protection_device
 from pandapower.shortcircuit.calc_sc import calc_sc
@@ -50,6 +51,44 @@ def test_oc_relay_idtoc():
     net.switch.type = "CB_IDTOC"
     for k in range(6):
         OCRelay(net, switch_index=k, oc_relay_type="IDTOC", time_settings=[0.07, 0.5, 0.3, 1, 0.5])
+    net_sc = create_sc_bus(net, sc_line_id=4, sc_fraction=0.5)
+    calc_sc(net_sc, bus=max(net_sc.bus.index), branch_results=True)
+    protection_results = calculate_protection_times(net_sc, scenario="sc")
+    assert protection_results.trip_melt_time_s.at[0] == 1.4
+    assert protection_results.trip_melt_time_s.at[2] == 1.1
+    assert protection_results.trip_melt_time_s.at[4] == 0.07
+
+
+def test_oc_relay_idtoc_manual_time_settings():
+    # manual time settings with the values of the automatic time grading give the same results
+    net = oc_relay_net()
+    net.switch.type = "CB_IDTOC"
+    auto_relays = [
+        OCRelay(net, switch_index=k, oc_relay_type="IDTOC", time_settings=[0.07, 0.5, 0.3, 1, 0.5]) for k in range(6)
+    ]
+    time_settings = pd.DataFrame(
+        {
+            "switch_id": range(6),
+            "t_gg": [r.t_gg for r in auto_relays],
+            "t_g": [r.t_g for r in auto_relays],
+            "tms": [r.tms for r in auto_relays],
+            "t_grade": [r.t_grade for r in auto_relays],
+        }
+    )
+    grading = time_grading(net, time_settings)
+    assert len(grading) == 6
+    assert np.allclose(grading.t_g, time_settings.t_g)
+    assert np.allclose(grading.tms, time_settings.tms)
+
+    net.protection.drop(net.protection.index, inplace=True)
+    for k in range(6):
+        relay = OCRelay(net, switch_index=k, oc_relay_type="IDTOC", time_settings=time_settings)
+        assert (relay.t_gg, relay.t_g, relay.tms, relay.t_grade) == (
+            auto_relays[k].t_gg,
+            auto_relays[k].t_g,
+            auto_relays[k].tms,
+            auto_relays[k].t_grade,
+        )
     net_sc = create_sc_bus(net, sc_line_id=4, sc_fraction=0.5)
     calc_sc(net_sc, bus=max(net_sc.bus.index), branch_results=True)
     protection_results = calculate_protection_times(net_sc, scenario="sc")
