@@ -5,8 +5,9 @@ from copy import deepcopy
 
 import numpy as np
 import pandas as pd
+import pytest
 
-from pandapower.create import create_buses, create_ward, create_wards, create_xward
+from pandapower.create import create_buses, create_storage, create_ward, create_wards, create_xward
 from pandapower.network import pandapowerNet
 from pandapower.network_schema.tools.validation.network_validation import validate_network
 from pandapower.toolbox import nets_equal
@@ -76,6 +77,26 @@ def test_create_wards():
     assert nets_equal(net, net_bulk)
 
     validate_network(net)
+
+
+def test_create_wards_index_from_ward_table():
+    net = pandapowerNet(name="test_create_wards_index_from_ward_table")
+    b1, b2, b3 = create_buses(net, 3, 110)
+    create_ward(net, b1, 1.0, 0.5, 0.0, 0.0)
+    create_ward(net, b2, 1.0, 0.5, 0.0, 0.0)
+    create_storage(net, b3, 0.5, 1.0, index=7)
+
+    index = create_wards(net, [b3, b3], 2.0, 1.0, 0.0, 0.0)
+
+    assert list(index) == [2, 3]
+    assert net.ward.index.is_unique
+    assert list(net.ward.bus) == [b1, b2, b3, b3]
+
+    # only the ward table decides whether an index is taken
+    assert list(create_wards(net, [b1], 1.0, 0.5, 0.0, 0.0, index=[7])) == [7]
+    with pytest.raises(UserWarning, match="already exist"):
+        create_wards(net, [b2], 1.0, 0.5, 0.0, 0.0, index=[0])
+    assert net.ward.bus.at[0] == b1
 
 
 def test_create_xward():
