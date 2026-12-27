@@ -21,6 +21,7 @@ from pandapower.pypower.idx_brch import (
     ANGMIN,
     BR_B,
     BR_R,
+    BR_STATUS,
     BRANCH_COLS,
     F_BUS,
     PF,
@@ -232,6 +233,22 @@ def test_from_ppc_trafo_positive_susceptance_follows_tap():
     net.trafo["tap_pos"] = [2, -2]
     ppc["branch"][[0, 3], TAP] = [1.10, 0.94]
     runpp(net, calculate_voltage_angles=True, trafo_model="pi")
+    assert np.allclose(_ppc_ybus(ppc)[0], _net_ybus(net, ppc), atol=1e-8)
+
+
+def test_from_ppc_trafo_out_of_service():
+    """
+    A transformer branch with BR_STATUS = 0 is converted to a transformer which is out of service
+    (pandapower#2179).
+    """
+    ppc = get_testgrids("pypower_cases", "case9.json")
+    ppc["branch"][[0, 2], TAP] = [1.05, 0.97]
+    ppc["branch"][2, BR_STATUS] = 0
+    net = from_ppc(deepcopy(ppc), f_hz=60)
+    assert len(net.trafo) == 2
+    assert list(net.trafo.in_service) == [True, False]
+    runpp(net, calculate_voltage_angles=True, trafo_model="pi")
+    ppc["branch"] = ppc["branch"][ppc["branch"][:, BR_STATUS] > 0]
     assert np.allclose(_ppc_ybus(ppc)[0], _net_ybus(net, ppc), atol=1e-8)
 
 

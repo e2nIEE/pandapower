@@ -386,6 +386,7 @@ def _from_ppc_branch(net: pandapowerNet, ppc, f_hz, **kwargs):
             tap_changer_type=tap_changer_type,
             min_angle_degree=min_angle_trafo,
             max_angle_degree=max_angle_trafo,
+            in_service=ppc["branch"][is_trafo, BR_STATUS].astype(bool),
         )
     else:
         idx_trafo = []
