@@ -1257,5 +1257,50 @@ def test_1ph_branch_currents_sgen_current_angle_column_ignored(angle_val, invers
     assert np.allclose(net_dyn.res_trafo_sc[["ikss_hv_ka", "ikss_lv_ka"]], ref_trafo_dyn, rtol=0, atol=1e-9)
 
 
+@pytest.mark.parametrize("inverse_y", [True, False])
+@pytest.mark.parametrize("return_all_currents", [True, False])
+def test_1ph_peak_and_thermal_currents(inverse_y, return_all_currents):
+    net = pandapowerNet(name="test_1ph_peak_and_thermal_currents")
+    b0, b1 = create_buses(net, 2, 20.0)
+    create_ext_grid(net, b0, s_sc_max_mva=100.0, rx_max=0.35, x0x_max=1.0, r0x0_max=0.35)
+    create_lines(
+        net,
+        [b0],
+        [b1],
+        5.0,
+        {
+            "r_ohm_per_km": 0.122,
+            "x_ohm_per_km": 0.112,
+            "c_nf_per_km": 0.0,
+            "max_i_ka": 1.0,
+            "r0_ohm_per_km": 0.244,
+            "x0_ohm_per_km": 0.336,
+            "c0_nf_per_km": 0.0,
+        },
+    )
+    tk_s = 1.0
+    calc_sc(
+        net,
+        fault="1ph",
+        case="max",
+        bus=b1,
+        ip=True,
+        ith=True,
+        tk_s=tk_s,
+        branch_results=True,
+        return_all_currents=return_all_currents,
+        inverse_y=inverse_y,
+    )
+
+    # IEC 60909-0: kappa from R/X of the positive sequence system, m from kappa, n = 1 far from generators
+    bus = net.res_bus_sc.loc[b1]
+    kappa = 1.02 + 0.98 * np.exp(-3 * bus.rk_ohm / bus.xk_ohm)
+    m = (np.exp(4 * 50 * tk_s * np.log(kappa - 1)) - 1) / (2 * 50 * tk_s * np.log(kappa - 1))
+    for result in (bus, net.res_line_sc.iloc[0]):
+        assert np.isclose(result.ikss_ka, bus.ikss_ka)
+        assert np.isclose(result.ip_ka, np.sqrt(2) * kappa * bus.ikss_ka)
+        assert np.isclose(result.ith_ka, np.sqrt(m + 1) * bus.ikss_ka)
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

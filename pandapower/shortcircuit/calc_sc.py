@@ -285,6 +285,10 @@ def _calc_sc_1ph(net: pandapowerNet, bus):
     if net._options["branch_results"]:
         ppci["internal"]["bus_shift_deg"] = _calc_bus_shift_angles(ppci)
     _calc_ikss_1ph(net, ppci, ppci_0, ppci_bus)
+    if net["_options"]["ip"]:
+        _calc_ip(net, ppci)
+    if net["_options"]["ith"]:
+        _calc_ith(net, ppci)
 
     if net._options["branch_results"]:
         ppci_2 = _build_neg_seq_ppci(net, ppci)
