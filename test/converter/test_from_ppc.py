@@ -32,7 +32,7 @@ from pandapower.pypower.idx_brch import (
     TAP,
 )
 from pandapower.pypower.idx_bus import BASE_KV, BUS_I, PD, QD, VA, VM
-from pandapower.pypower.idx_gen import GEN_BUS, PG, QG
+from pandapower.pypower.idx_gen import GEN_BUS, GEN_STATUS, PG, QG, VG
 from pandapower.pypower.make_y_bus import makeYbus
 from pandapower.results import reset_results
 from pandapower.run import runopp, runpp, set_user_pf_options
@@ -233,6 +233,35 @@ def test_from_ppc_trafo_positive_susceptance_follows_tap():
     ppc["branch"][[0, 3], TAP] = [1.10, 0.94]
     runpp(net, calculate_voltage_angles=True, trafo_model="pi")
     assert np.allclose(_ppc_ybus(ppc)[0], _net_ybus(net, ppc), atol=1e-8)
+
+
+def test_from_ppc_out_of_service_gen_listed_first():
+    """
+    If the first gen of a PV or reference bus is out of service, the first in service gen of the bus is the voltage
+    controlling element. Otherwise, the bus loses its voltage control and the in service gen becomes an sgen
+    with fixed reactive power (e.g. MATPOWER case1888rte, case2848rte, case_ACTIVSg2000).
+    """
+    ppc = get_testgrids("pypower_cases", "case9.json")
+    net_ref = from_ppc(deepcopy(ppc), f_hz=60)
+    runpp(net_ref)
+
+    # prepend an out of service unit with a different voltage setpoint at the PV bus 2 and at the reference bus 1
+    oos = ppc["gen"][[1, 0]].astype(np.float64)
+    oos[:, [PG, QG, VG, GEN_STATUS]] = [[0.0, 0.0, 0.9, 0], [0.0, 0.0, 0.9, 0]]
+    ppc["gen"] = np.vstack([oos, ppc["gen"]])
+    ppc["gencost"] = np.vstack([ppc["gencost"][[1, 0]], ppc["gencost"]])
+    net = from_ppc(deepcopy(ppc), f_hz=60)
+
+    is_ext_grid, is_gen, is_sgen = _gen_to_which(ppc)
+    assert list(np.flatnonzero(is_ext_grid)) == [2]
+    assert list(np.flatnonzero(is_gen)) == [3, 4]
+    assert list(np.flatnonzero(is_sgen)) == [0, 1]
+    assert net.ext_grid.in_service.all() and net.gen.in_service.all() and not net.sgen.in_service.any()
+    assert np.allclose(net.gen.vm_pu, net_ref.gen.vm_pu) and np.allclose(net.ext_grid.vm_pu, net_ref.ext_grid.vm_pu)
+
+    runpp(net)
+    assert np.allclose(net.res_bus.vm_pu, net_ref.res_bus.vm_pu, atol=1e-10)
+    assert np.allclose(net.res_bus.va_degree, net_ref.res_bus.va_degree, atol=1e-8)
 
 
 def test_to_and_from_ppc():
