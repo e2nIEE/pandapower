@@ -16,6 +16,7 @@ from pandapower.create import (
     create_buses,
     create_ext_grid,
     create_gen,
+    create_line_from_parameters,
     create_lines,
     create_load,
     create_poly_cost,
@@ -726,6 +727,19 @@ def test_opf_phase_shifter_in_ring(init):
     create_load(net, ring_bus, p_mw=2)
     runopp(net, init=init)
     _assert_same_voltages_as_runpp(net)
+
+
+@pytest.mark.parametrize("shift_degree", [0, 150])
+def test_opf_init_pf_with_line_without_reactance(shift_degree):
+    # a DC power flow cannot represent a branch without reactance, so the start of the power flow must not need one
+    net = _phase_shift_net(shift_degree)
+    end = create_buses(net, 1, vn_kv=20.0, min_vm_pu=0.9, max_vm_pu=1.1)[0]
+    create_line_from_parameters(net, 1, end, 2.0, r_ohm_per_km=0.2, x_ohm_per_km=0.0, c_nf_per_km=0.0, max_i_ka=0.5)
+    create_load(net, end, p_mw=2)
+    runopp(net)
+    cost = net.res_cost
+    runopp(net, init="pf")
+    assert np.isclose(net.res_cost, cost, rtol=1e-3)
 
 
 def test_opf_init_pf_without_power_flow_solution():
