@@ -12,6 +12,7 @@ from pandapower.create import (
     create_poly_cost,
     create_sgens,
     create_switch,
+    create_tcsc,
     create_transformer,
     create_transformer3w,
 )
@@ -100,6 +101,26 @@ def test_get_connected_lines_at_bus():
 
     lines = get_connected_elements(net, "line", bus0, respect_switches=False, respect_in_service=True)
     assert set(lines) == {line0, line1, line3}
+
+
+def test_get_connected_tcsc_at_bus():
+    net = pandapowerNet(name="test_get_connected_tcsc_at_bus")
+    bus0, bus1, bus2 = create_buses(net, 3, 20.0)
+    tcsc0 = create_tcsc(net, bus0, bus1, x_l_ohm=1, x_cvar_ohm=-10, set_p_to_mw=10, thyristor_firing_angle_degree=90)
+    tcsc1 = create_tcsc(
+        net,
+        bus1,
+        bus2,
+        x_l_ohm=1,
+        x_cvar_ohm=-10,
+        set_p_to_mw=10,
+        thyristor_firing_angle_degree=90,
+        in_service=False,
+    )
+    assert get_connected_elements(net, "tcsc", bus0) == {tcsc0}
+    assert get_connected_elements(net, "tcsc", bus1) == {tcsc0, tcsc1}
+    assert get_connected_elements(net, "tcsc", bus1, respect_in_service=True) == {tcsc0}
+    assert get_connected_elements(net, "tcsc", bus2, respect_in_service=True) == set()
 
 
 def test_get_connected_buses():

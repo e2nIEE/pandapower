@@ -9,11 +9,17 @@ import pytest
 
 from pandapower.create import (
     create_buses,
+    create_buses_dc,
     create_loads,
     create_measurement,
     create_sgens,
     create_shunts,
     create_ssc,
+    create_svc,
+    create_tcsc,
+    create_vsc,
+    create_vsc_bipolar,
+    create_vsc_stacked,
     create_wards,
 )
 from pandapower.estimation.util import add_virtual_meas_from_loadflow
@@ -32,6 +38,7 @@ from pandapower.toolbox.data_modification import (
     set_scaling_by_type,
 )
 from pandapower.toolbox.element_selection import pp_elements
+from pandapower.toolbox.grid_modification import drop_buses
 from test.helper_functions import assert_net_equal
 
 
@@ -169,6 +176,37 @@ def test_continuos_bus_numbering():
 
     # assert that no buses were used except the ones in net.bus
     assert set(used_buses) - set(net.bus.index.values) == set()
+
+
+def test_continuous_bus_index_facts_and_converters():
+    net = pandapowerNet(name="test_continuous_bus_index_facts_and_converters")
+    b0, b1, b2 = create_buses(net, 3, vn_kv=20.0)
+    d0, d1 = create_buses_dc(net, 2, vn_kv=20.0)
+
+    load = create_loads(net, [b1], p_mw=1.0)[0]
+    svc = create_svc(net, b1, x_l_ohm=1, x_cvar_ohm=-10, set_vm_pu=1.0, thyristor_firing_angle_degree=90)
+    vsc = create_vsc(net, b1, d0, r_ohm=1, x_ohm=1, r_dc_ohm=1)
+    with pytest.warns(DeprecationWarning):
+        vsc_stacked = create_vsc_stacked(net, b1, d0, d1, r_ohm=1, x_ohm=1, r_dc_ohm=1)
+    vsc_bipolar = create_vsc_bipolar(net, b1, d0, d1, r_ohm=1, x_ohm=1, r_dc_ohm=1)
+    tcsc = create_tcsc(net, b1, b2, x_l_ohm=1, x_cvar_ohm=-10, set_p_to_mw=10, thyristor_firing_angle_degree=90)
+
+    drop_buses(net, [b0])
+    create_continuous_bus_index(net)
+
+    assert list(net.bus.index) == [0, 1]
+    assert net.load.loc[load, "bus"] == 0
+    assert net.svc.loc[svc, "bus"] == 0
+    assert net.vsc.loc[vsc, "bus"] == 0
+    assert net.vsc_stacked.loc[vsc_stacked, "bus"] == 0
+    assert net.vsc_bipolar.loc[vsc_bipolar, "bus"] == 0
+    assert net.tcsc.loc[tcsc, "from_bus"] == 0
+    assert net.tcsc.loc[tcsc, "to_bus"] == 1
+    assert net.vsc.loc[vsc, "bus_dc"] == d0
+    assert net.vsc_stacked.loc[vsc_stacked, "bus_dc_plus"] == d0
+    assert net.vsc_stacked.loc[vsc_stacked, "bus_dc_minus"] == d1
+    assert net.vsc_bipolar.loc[vsc_bipolar, "bus_dc_plus"] == d0
+    assert net.vsc_bipolar.loc[vsc_bipolar, "bus_dc_minus"] == d1
 
 
 def test_reindex_elements():

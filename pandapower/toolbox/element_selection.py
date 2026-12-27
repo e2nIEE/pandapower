@@ -196,6 +196,9 @@ def get_connected_elements(net: ADict, element_type, buses, respect_switches=Tru
         connected_elements = set(
             net["impedance"].index[(net.impedance.from_bus.isin(buses)) | (net.impedance.to_bus.isin(buses))]
         )
+    elif element_type == "tcsc":
+        element_table = net.tcsc
+        connected_elements = set(net["tcsc"].index[(net.tcsc.from_bus.isin(buses)) | (net.tcsc.to_bus.isin(buses))])
     elif element_type == "measurement":
         element_table = net[element_type]
         connected_elements = set(
@@ -719,6 +722,10 @@ def element_bus_tuples(bus_elements: bool = True, branch_elements: bool = True, 
             ("asymmetric_sgen", "bus"),
             ("motor", "bus"),
             ("ssc", "bus"),
+            ("svc", "bus"),
+            ("vsc", "bus"),
+            ("vsc_stacked", "bus"),
+            ("vsc_bipolar", "bus"),
         ]
     if branch_elements:
         ebts += [
@@ -734,6 +741,8 @@ def element_bus_tuples(bus_elements: bool = True, branch_elements: bool = True, 
             ("trafo3w", "lv_bus"),
             ("dcline", "from_bus"),
             ("dcline", "to_bus"),
+            ("tcsc", "from_bus"),
+            ("tcsc", "to_bus"),
         ]
     if res_elements:
         elements_without_res = ["switch", "measurement", "asymmetric_load", "asymmetric_sgen"]
