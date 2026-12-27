@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``from_ppc`` / ``from_mpc``: transformer branches with ``BR_STATUS`` = 0 were converted to transformers in service (the fix of #3147 is not part of the 4.0 develop branch). E.g. the MATPOWER cases case2736sp, case2737sop, case2746wp and case2746wop contain such branches (#2179)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
