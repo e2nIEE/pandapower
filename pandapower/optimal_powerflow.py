@@ -15,7 +15,7 @@ from pandapower.pd2ppc import _pd2ppc
 from pandapower.pf.run_newton_raphson_pf import _run_newton_raphson_pf
 from pandapower.pypower.add_userfcn import add_userfcn
 from pandapower.pypower.idx_brch import BR_X
-from pandapower.pypower.idx_bus import VA, VM
+from pandapower.pypower.idx_bus import BUS_TYPE, REF, VA, VM
 from pandapower.pypower.opf import opf
 from pandapower.pypower.pipsopf_solver import _no_load_angles
 from pandapower.pypower.ppoption import ppoption
@@ -128,7 +128,9 @@ def _run_pf_before_opf(net: pandapowerNet, ppci):
     # like runpp with init="auto": the phase shifts of transformers can prevent convergence from a flat start
     net._options["init_va_degree"] = "dc" if net._options["calculate_voltage_angles"] else "flat"
     if net._options["calculate_voltage_angles"] and (ppci["branch"][:, BR_X] == 0).any():
-        # a DC power flow cannot represent a branch without reactance: start with the angles without load instead
+        # a DC power flow cannot represent a branch without reactance: start with the angles without load instead.
+        # Every reference bus keeps its own angle.
         net._options["init_va_degree"] = "flat"
-        ppci["bus"][:, VA] = _no_load_angles(ppci["bus"], ppci["branch"]) * (180 / pi)
+        not_ref = ppci["bus"][:, BUS_TYPE] != REF
+        ppci["bus"][not_ref, VA] = _no_load_angles(ppci["bus"], ppci["branch"])[not_ref] * (180 / pi)
     return _run_newton_raphson_pf(ppci, net["_options"])

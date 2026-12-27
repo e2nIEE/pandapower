@@ -742,6 +742,26 @@ def test_opf_init_pf_with_line_without_reactance(shift_degree):
     assert np.isclose(net.res_cost, cost, rtol=1e-3)
 
 
+def test_opf_init_pf_keeps_reference_angles_of_separate_grids():
+    # two grids that are not connected, with reference angles of 0 and 30 degrees, and lines without reactance
+    net = pandapowerNet(name="two_grids")
+    buses = create_buses(net, 4, vn_kv=20.0, min_vm_pu=0.9, max_vm_pu=1.1)
+    for first, va_degree in ((0, 0.0), (2, 30.0)):
+        eg = create_ext_grid(
+            net, buses[first], va_degree=va_degree, min_p_mw=-10, max_p_mw=10, min_q_mvar=-10, max_q_mvar=10
+        )
+        create_poly_cost(net, eg, "ext_grid", cp1_eur_per_mw=1)
+        create_line_from_parameters(
+            net, buses[first], buses[first + 1], 1.0, r_ohm_per_km=0.5, x_ohm_per_km=0.0, c_nf_per_km=0.0, max_i_ka=1.0
+        )
+        create_load(net, buses[first + 1], p_mw=1, q_mvar=0.2)
+    runopp(net, calculate_voltage_angles=True)
+    flat = net.res_bus.va_degree.copy()
+    assert np.allclose(flat.loc[[buses[0], buses[2]]], [0, 30])
+    runopp(net, calculate_voltage_angles=True, init="pf")
+    assert np.allclose(net.res_bus.va_degree, flat, atol=1e-4)
+
+
 def test_opf_init_pf_without_power_flow_solution():
     net = _phase_shift_net(150)
     end = create_buses(net, 1, vn_kv=20.0, min_vm_pu=0.9, max_vm_pu=1.1)[0]
