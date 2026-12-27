@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``from_ppc`` / ``from_mpc``: if the first gen of a PV or reference bus is out of service, the first in service gen of the bus is converted to the ``gen`` / ``ext_grid`` with its voltage setpoint. Before, the out of service unit became the voltage controlling element and the in service units became ``sgen`` with fixed reactive power, so the bus lost its voltage control (e.g. MATPOWER case1888rte, case2848rte, case3012wp, case6468rte, case_ACTIVSg2000/10k/25k), or the net had no reference bus (case2746wop)
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

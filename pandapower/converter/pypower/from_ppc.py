@@ -160,10 +160,16 @@ def _from_ppc_gen(net: pandapowerNet, ppc):
     # determine which gen should considered as ext_grid, gen or sgen
     is_ext_grid, is_gen, is_sgen = _gen_to_which(ppc, bus_pos=bus_pos)
 
-    # take VG of the last gen of each bus
-    vg_bus_lookup = pd.DataFrame({"vg": ppc["gen"][:, VG], "bus": bus_pos})
+    # take VG of the voltage controlling gen of each bus (see _gen_to_which())
+    vg_bus_lookup = pd.DataFrame(
+        {"vg": ppc["gen"][:, VG], "bus": bus_pos, "out_of_service": ppc["gen"][:, GEN_STATUS] <= 0}
+    )
     # vg_bus_lookup = vg_bus_lookup.drop_duplicates(subset=["bus"], keep="last").set_index("bus")["vg"]
-    vg_bus_lookup = vg_bus_lookup.drop_duplicates(subset=["bus"]).set_index("bus")["vg"]
+    vg_bus_lookup = (
+        vg_bus_lookup.sort_values("out_of_service", kind="stable")
+        .drop_duplicates(subset=["bus"])
+        .set_index("bus")["vg"]
+    )
 
     gen_name = ppc.get("gen_name", np.array([None] * n_gen))
 
@@ -471,8 +477,11 @@ def _gen_to_which(ppc, bus_pos=None, flattened=True):
             bus_type_df.loc[bus_type_df.bus_type == 4],
         ]
     )
-    is_ext_grid = ((bus_type_df["bus_type"] == 3) & ~bus_type_df.duplicated(subset=["bus"])).sort_index().values
-    is_gen = ((bus_type_df["bus_type"] == 2) & ~bus_type_df.duplicated(subset=["bus"])).sort_index().values
+    # the voltage controlling element of a bus is its first in service gen (or its first gen if all are out of service)
+    bus_type_df["out_of_service"] = ppc["gen"][bus_type_df.index, GEN_STATUS] <= 0
+    is_first = ~bus_type_df.sort_values("out_of_service", kind="stable").duplicated(subset=["bus"])
+    is_ext_grid = ((bus_type_df["bus_type"] == 3) & is_first).sort_index().values
+    is_gen = ((bus_type_df["bus_type"] == 2) & is_first).sort_index().values
     is_sgen = ~(is_ext_grid | is_gen) & bus_type_df["bus_type"].sort_index().isin([3, 2, 1]).values
     return is_ext_grid, is_gen, is_sgen
 
