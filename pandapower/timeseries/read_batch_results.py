@@ -9,6 +9,14 @@ from pandapower.pypower.idx_bus import BASE_KV
 from pandapower.results_branch import _get_trafo3w_lookups
 from pandapower.results_bus import _get_bus_idx
 
+# variables of the result tables which are available from the batch functions
+BATCH_VARIABLES = {
+    "res_bus": ("vm_pu", "va_degree"),
+    "res_line": ("i_ka", "i_from_ka", "i_to_ka", "loading_percent"),
+    "res_trafo": ("i_ka", "i_hv_ka", "i_lv_ka", "loading_percent"),
+    "res_trafo3w": ("i_hv_ka", "i_mv_ka", "i_lv_ka", "loading_percent"),
+}
+
 
 def get_batch_bus_results(net: pandapowerNet, vm, va):
     # convert ppci bus results to net.res_bus results

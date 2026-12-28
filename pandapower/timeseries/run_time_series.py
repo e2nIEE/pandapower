@@ -13,6 +13,7 @@ from pandapower.control.util.diagnostic import control_diagnostic
 from pandapower.network import pandapowerNet
 from pandapower.run import runpp
 from pandapower.timeseries.output_writer import OutputWriter
+from pandapower.timeseries.read_batch_results import BATCH_VARIABLES
 
 logger = logging.getLogger(__name__)
 
@@ -218,8 +219,8 @@ def _check_output_writer_recyclability(net: pandapowerNet, recycle, run, tdpf=Fa
 
     for output in ow.log_variables:
         table, variable = output[0], output[1]
-        if table not in ["res_bus", "res_line", "res_trafo", "res_trafo3w"] or recycle["trafo"] or len(output) > 2:
-            # no fast read of outputs possible if other elements are required as these or tap changer is active
+        if variable not in BATCH_VARIABLES.get(table, ()) or recycle["trafo"] or len(output) > 2:
+            # no fast read of outputs possible if other results are required as these or tap changer is active
             recycle["only_v_results"] = False
             recycle["batch_read"] = False
             return recycle
