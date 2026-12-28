@@ -162,11 +162,11 @@ def _recycled_powerflow(net: pandapowerNet, **kwargs):
     ppc["success"] = ppci["success"]
     ppc["iterations"] = ppci["iterations"]
     ppc["et"] = ppci["et"]
-    if options["only_v_results"]:
+    if options["only_v_results"] and result["success"]:
         _ppci_bus_to_ppc(result, ppc)
         _ppci_other_to_ppc(result, ppc, options["mode"])
         return
-    # read the results from  result (==ppci) to net
+    # read the results from  result (==ppci) to net, raises LoadflowNotConverged if not successful
     _ppci_to_net(result, net)
 
 

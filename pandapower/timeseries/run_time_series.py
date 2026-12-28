@@ -139,6 +139,10 @@ def run_time_step(
 
     finalize_step(ts_variables["controller_order"], time_step)
 
+    if not pf_converged:
+        # the next time step must not start from the voltages of the failed power flow
+        cleanup(net, ts_variables)
+
 
 def _advance_transformer_thermal_tracker(net: pandapowerNet, ts_variables, pf_converged):
     """Chain the transformer top-oil temperature from this time step into the next one.

@@ -297,13 +297,17 @@ class OutputWriter(JSONSerializableClass):
 
                 traceback.print_exc()
                 logger.error(f"Error in output function! Stored NaN for '{of.__name__}' in time-step {self.time_step}")
-                self.save_nans_to_parameters()
+                self._save_nan(of)
 
     def save_nans_to_parameters(self):
-        # Saves NaNs to for the given time step.
-        time_step_idx = self.time_step_lookup[self.time_step]
+        # Saves NaNs for all logged variables in the current time step.
         for of in self.output_list:
-            self.output["Parameters"].loc[time_step_idx, of.__name__] = np.nan
+            self._save_nan(of)
+
+    def _save_nan(self, of):
+        # Saves NaNs for the variable logged by the output function of in the current time step.
+        time_step_idx = self.time_step_lookup[self.time_step]
+        self.np_results[self._get_np_name(of.args)][time_step_idx, :] = np.nan
 
     def remove_log_variable(self, table, variable=None):
         """
