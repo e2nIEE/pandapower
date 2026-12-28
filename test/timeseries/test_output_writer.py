@@ -395,5 +395,42 @@ def cost_logging(result, n_columns=4):
     return np.array([result[i][0][2] for i in range(len(result))])
 
 
+@pytest.mark.parametrize("recycle", [False, None, {"trafo": False, "gen": False, "bus_pq": True}])
+@pytest.mark.parametrize("failed_step", [10, 20, 30])
+@pytest.mark.parametrize(
+    "log_variables",
+    [
+        [("res_bus", "vm_pu"), ("res_line", "loading_percent")],  # only batch results
+        [("res_bus", "vm_pu"), ("res_line", "loading_percent"), ("res_load", "p_mw")],
+    ],
+)
+def test_failed_power_flow(simple_test_net, recycle, failed_step, log_variables):
+    net = simple_test_net
+    time_steps = [10, 20, 30, 40][: 3 if failed_step == 30 else 4]  # first, middle and last time step
+    df = pd.DataFrame({"p": [1.0, 2.0, 3.0, 4.0]}, index=[10, 20, 30, 40])
+    df.loc[failed_step] = 1e6  # no solution
+    ConstControl(
+        net, element="load", variable="p_mw", element_index=net.load.index[:1], profile_name="p", data_source=DFData(df)
+    )
+    ow = OutputWriter(net, time_steps, log_variables=log_variables)
+    run_timeseries(net, time_steps, continue_on_divergence=True, verbose=False, recycle=recycle)
+
+    parameters = ow.output["Parameters"]
+    assert parameters.columns.tolist() == ["time_step", "controller_unstable", "powerflow_failed"]
+    assert parameters.index.tolist() == time_steps
+    assert parameters.powerflow_failed.tolist() == [t == failed_step for t in time_steps]
+    for t in time_steps:
+        if t == failed_step:
+            assert ow.output["res_bus.vm_pu"].loc[t].isna().all()
+            assert ow.output["res_line.loading_percent"].loc[t].isna().all()
+        else:
+            net.load.loc[net.load.index[0], "p_mw"] = df.at[t, "p"]
+            runpp(net)
+            np.testing.assert_allclose(ow.output["res_bus.vm_pu"].loc[t], net.res_bus.vm_pu, atol=1e-6)
+            np.testing.assert_allclose(
+                ow.output["res_line.loading_percent"].loc[t], net.res_line.loading_percent, atol=1e-4
+            )
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-xs"])

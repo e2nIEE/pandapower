@@ -3,6 +3,8 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] time series: with ``continue_on_divergence=True``, the ``OutputWriter`` stored 0.0 instead of NaN for the logged variables of time steps without a converged power flow, and added a column per logged variable (and rows, if the time steps are not 0, 1, 2, ...) to the ``Parameters`` output
+- [FIXED] time series with ``recycle`` (default): time steps without a converged power flow were not reported if only batch results are logged, and all following time steps started from the voltages of the failed power flow and could be wrong
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
