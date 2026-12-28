@@ -664,6 +664,10 @@ def test_timeseries_without_tdpf_has_no_tracker():
 )
 def test_recycle_log_variables(simple_test_net, log_variables):
     net = simple_test_net
+    df = pd.DataFrame({"load": [1.0, 2.0]})
+    ConstControl(
+        net, element="load", variable="p_mw", element_index=net.load.index, profile_name="load", data_source=DFData(df)
+    )
     outputs = []
     for recycle in (False, {"trafo": False, "gen": False, "bus_pq": True}):
         ow = OutputWriter(net, [0, 1], log_variables=log_variables.copy())
@@ -672,6 +676,7 @@ def test_recycle_log_variables(simple_test_net, log_variables):
     for table, variable in log_variables:
         name = f"{table}.{variable}"
         np.testing.assert_allclose(outputs[1][name], outputs[0][name], atol=1e-8)
+        assert not np.allclose(outputs[0][name].loc[0], outputs[0][name].loc[1])  # results depend on the time step
 
 
 if __name__ == "__main__":
