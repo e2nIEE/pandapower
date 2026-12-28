@@ -651,5 +651,33 @@ def test_timeseries_without_tdpf_has_no_tracker():
     assert ts_variables["transformer_thermal_tracker"] is None
 
 
+@pytest.mark.parametrize(
+    "log_variables",
+    [
+        [("res_bus", "vm_pu"), ("res_bus", "va_degree")],
+        [("res_line", "i_ka"), ("res_bus", "vm_pu"), ("res_line", "loading_percent")],
+        [("res_trafo", "i_hv_ka"), ("res_trafo", "i_lv_ka"), ("res_trafo", "loading_percent")],
+        [("res_trafo3w", "i_hv_ka"), ("res_trafo3w", "i_mv_ka"), ("res_trafo3w", "i_lv_ka")],
+        [("res_bus", "vm_pu"), ("res_line", "p_from_mw")],  # p_from_mw is not available in batch
+        [("res_bus", "p_mw")],
+    ],
+)
+def test_recycle_log_variables(simple_test_net, log_variables):
+    net = simple_test_net
+    df = pd.DataFrame({"load": [1.0, 2.0]})
+    ConstControl(
+        net, element="load", variable="p_mw", element_index=net.load.index, profile_name="load", data_source=DFData(df)
+    )
+    outputs = []
+    for recycle in (False, {"trafo": False, "gen": False, "bus_pq": True}):
+        ow = OutputWriter(net, [0, 1], log_variables=log_variables.copy())
+        run_timeseries(net, [0, 1], recycle=recycle, verbose=False)
+        outputs.append(ow.output)
+    for table, variable in log_variables:
+        name = f"{table}.{variable}"
+        np.testing.assert_allclose(outputs[1][name], outputs[0][name], atol=1e-8)
+        assert not np.allclose(outputs[0][name].loc[0], outputs[0][name].loc[1])  # results depend on the time step
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-xs"])

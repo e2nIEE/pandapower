@@ -605,7 +605,9 @@ class OutputWriter(JSONSerializableClass):
             results = {}
             new_output_list = []
             for table, variable in recycle_options["batch_read"]:
-                if table == "res_line" and "res_line" not in results:
+                if table in results:
+                    pass  # already calculated for another variable of this table
+                elif table == "res_line":
                     i_ka, i_from_ka, i_to_ka, loading_percent = get_batch_line_results(net, i_abs)
                     results["res_line"] = {
                         "i_ka": i_ka,
@@ -613,7 +615,7 @@ class OutputWriter(JSONSerializableClass):
                         "i_to_ka": i_to_ka,
                         "loading_percent": loading_percent,
                     }
-                elif table == "res_trafo" and "res_trafo" not in results:
+                elif table == "res_trafo":
                     i_ka, i_hv_ka, i_lv_ka, _, loading_percent = get_batch_trafo_results(net, i_abs, s_abs)
                     results["res_trafo"] = {
                         "i_ka": i_ka,
@@ -623,8 +625,13 @@ class OutputWriter(JSONSerializableClass):
                     }
                 elif table == "res_trafo3w":
                     i_h, i_m, i_l, loading_percent = get_batch_trafo3w_results(net, i_abs, s_abs)
-                    results["res_trafo3w"] = {"i_h": i_h, "i_m": i_m, "i_l": i_l, "loading_percent": loading_percent}
-                elif table == "res_bus" and "res_bus" not in results:
+                    results["res_trafo3w"] = {
+                        "i_hv_ka": i_h,
+                        "i_mv_ka": i_m,
+                        "i_lv_ka": i_l,
+                        "loading_percent": loading_percent,
+                    }
+                elif table == "res_bus":
                     vm_full, va_full = get_batch_bus_results(net, vm, va)
                     results["res_bus"] = {"vm_pu": vm_full, "va_degree": va_full}
                 else:
