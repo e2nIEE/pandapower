@@ -105,68 +105,75 @@ def _powerflow_with_auxiliary_elements(net: pandapowerNet, **kwargs):
 
 
 def _recycled_powerflow(net: pandapowerNet, **kwargs):
-    options = net["_options"]
-    options["recycle"] = kwargs.get("recycle", None)
-    options["init_vm_pu"] = "results"
-    options["init_va_degree"] = "results"
-    algorithm = options["algorithm"]
-    ac = options["ac"]
-    recycle = options["recycle"]
-    ppci = {
-        "bus": net["_ppc"]["internal"]["bus"],
-        "gen": net["_ppc"]["internal"]["gen"],
-        "branch": net["_ppc"]["internal"]["branch"],
-        "baseMVA": net["_ppc"]["internal"]["baseMVA"],
-        "internal": net["_ppc"]["internal"],
-    }
-    if algorithm not in ["nr", "iwamoto_nr"] and ac:
-        raise ValueError("recycle is only available with Newton-Raphson power flow. Choose algorithm='nr'")
+    _add_auxiliary_elements(net)
+    try:
+        options = net["_options"]
+        options["recycle"] = kwargs.get("recycle", None)
+        options["init_vm_pu"] = "results"
+        options["init_va_degree"] = "results"
+        algorithm = options["algorithm"]
+        ac = options["ac"]
+        recycle = options["recycle"]
+        ppci = {
+            "bus": net["_ppc"]["internal"]["bus"],
+            "gen": net["_ppc"]["internal"]["gen"],
+            "branch": net["_ppc"]["internal"]["branch"],
+            "baseMVA": net["_ppc"]["internal"]["baseMVA"],
+            "internal": net["_ppc"]["internal"],
+        }
+        if algorithm not in ["nr", "iwamoto_nr"] and ac:
+            raise ValueError("recycle is only available with Newton-Raphson power flow. Choose algorithm='nr'")
 
-    ppc = net["_ppc"]
-    ppc["success"] = False
-    ppc["iterations"] = 0.0
-    ppc["et"] = 0.0
+        ppc = net["_ppc"]
+        ppc["success"] = False
+        ppc["iterations"] = 0.0
+        ppc["et"] = 0.0
 
-    if recycle.get("bus_pq"):
-        # update pq values in bus
-        _calc_pq_elements_and_add_on_ppc(net, ppc)
+        if recycle.get("bus_pq"):
+            # update pq values in bus
+            _calc_pq_elements_and_add_on_ppc(net, ppc)
 
-    if recycle.get("trafo"):
-        # update trafo in branch and Ybus
-        lookup = net._pd2ppc_lookups["branch"]
-        if "trafo" in lookup:
-            _calc_trafo_parameter(
-                net,
-                ppc,
-            )
-        if "trafo3w" in lookup:
-            _calc_trafo3w_parameter(net, ppc)
+        if recycle.get("trafo"):
+            # update trafo in branch and Ybus
+            lookup = net._pd2ppc_lookups["branch"]
+            if "trafo" in lookup:
+                _calc_trafo_parameter(
+                    net,
+                    ppc,
+                )
+            if "trafo3w" in lookup:
+                _calc_trafo3w_parameter(net, ppc)
 
-    if recycle.get("gen"):
-        # updates the ppc["gen"] part
-        _build_gen_ppc(net, ppc)
-        ppc["gen"] = nan_to_num(ppc["gen"])
+        if recycle.get("gen"):
+            # updates the ppc["gen"] part
+            _build_gen_ppc(net, ppc)
+            ppc["gen"] = nan_to_num(ppc["gen"])
 
-    ppci = _ppc2ppci(ppc, net, ppci=ppci)
-    ppci["internal"] = net["_ppc"]["internal"]
-    net["_ppc"] = ppc
+        ppci = _ppc2ppci(ppc, net, ppci=ppci)
+        ppci["internal"] = net["_ppc"]["internal"]
+        net["_ppc"] = ppc
 
-    if not ac:
-        # DC recycle
-        result = _run_dc_pf(ppci, recycle)
-        _ppci_to_net(result, net)
-        return
+        if not ac:
+            # DC recycle
+            result = _run_dc_pf(ppci, recycle)
+            verify_results(net, mode="dc")
+        else:
+            # run the Newton-Raphson power flow
+            result = _run_newton_raphson_pf(ppci, options)
+            ppc["success"] = ppci["success"]
+            ppc["iterations"] = ppci["iterations"]
+            ppc["et"] = ppci["et"]
+            if options["only_v_results"]:
+                _ppci_bus_to_ppc(result, ppc)
+                _ppci_other_to_ppc(result, ppc, options["mode"])
+                _clean_up(net, res=False)
+                return
+            verify_results(net, mode="pf")
+    except Exception:
+        _clean_up(net, res=False)
+        raise
 
-    # run the Newton-Raphson power flow
-    result = _run_newton_raphson_pf(ppci, options)
-    ppc["success"] = ppci["success"]
-    ppc["iterations"] = ppci["iterations"]
-    ppc["et"] = ppci["et"]
-    if options["only_v_results"]:
-        _ppci_bus_to_ppc(result, ppc)
-        _ppci_other_to_ppc(result, ppc, options["mode"])
-        return
-    # read the results from  result (==ppci) to net
+    # read the results from result (==ppci) to net; _ppci_to_net handles _clean_up
     _ppci_to_net(result, net)
 
 

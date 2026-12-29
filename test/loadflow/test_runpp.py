@@ -1338,6 +1338,43 @@ def test_dcline_terminal_in_island(island_side):
     assert np.isclose(net.res_dcline.at[0, f"va_{supplied_side}_degree"], net.res_bus.at[supplied_bus, "va_degree"])
 
 
+@pytest.mark.parametrize("recycle_gen", [False, True])
+@pytest.mark.parametrize("with_gen", [False, True])
+def test_dcline_recycle_rerun(recycle_gen, with_gen):
+    net = pandapowerNet(name="test_dcline_recycle_rerun")
+    b0, b1, b2 = create_buses(net, 3, vn_kv=110)
+    create_ext_grid(net, b0)
+    if with_gen:
+        create_gen(net, b1, p_mw=5.0, vm_pu=1.0)
+    create_line(net, b0, b1, length_km=10, std_type="149-AL1/24-ST1A 110.0")
+    create_line(net, b1, b2, length_km=10, std_type="149-AL1/24-ST1A 110.0")
+    create_dcline(net, from_bus=b1, to_bus=b2, p_mw=10, loss_percent=1.0, loss_mw=0.1, vm_from_pu=1.0, vm_to_pu=1.0)
+    create_load(net, b2, p_mw=10)
+
+    expected_gens = 1 if with_gen else 0
+    recycle = {"trafo": False, "gen": recycle_gen, "bus_pq": True}
+
+    runpp(net, recycle=recycle)
+    assert len(net.gen) == expected_gens
+    assert len(net.res_gen) == expected_gens
+
+    net.load.at[0, "p_mw"] = 15.0
+    if recycle_gen:
+        net.dcline.at[0, "p_mw"] = 12.0
+    runpp(net, recycle=recycle)
+    assert len(net.gen) == expected_gens
+    assert len(net.res_gen) == expected_gens
+
+    net_ref = copy.deepcopy(net)
+    runpp(net_ref)
+    assert np.allclose(net.res_bus.vm_pu, net_ref.res_bus.vm_pu, atol=1e-6)
+    assert np.allclose(net.res_bus.va_degree, net_ref.res_bus.va_degree, atol=1e-6)
+    assert np.allclose(net.res_dcline.p_from_mw, net_ref.res_dcline.p_from_mw, atol=1e-6)
+    assert np.allclose(net.res_dcline.p_to_mw, net_ref.res_dcline.p_to_mw, atol=1e-6)
+    if with_gen:
+        assert np.allclose(net.res_gen.p_mw, net_ref.res_gen.p_mw, atol=1e-6)
+
+
 def test_no_branches():
     net = pandapowerNet(name="test_no_branches")
     create_buses(net, 3, 110)
