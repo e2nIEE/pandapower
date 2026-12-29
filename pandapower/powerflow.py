@@ -114,7 +114,6 @@ def _recycled_powerflow(net: pandapowerNet, **kwargs):
         algorithm = options["algorithm"]
         ac = options["ac"]
         recycle = options["recycle"]
-        verify_results(net, mode="pf" if ac else "dc")
         ppci = {
             "bus": net["_ppc"]["internal"]["bus"],
             "gen": net["_ppc"]["internal"]["gen"],
@@ -157,26 +156,25 @@ def _recycled_powerflow(net: pandapowerNet, **kwargs):
         if not ac:
             # DC recycle
             result = _run_dc_pf(ppci, recycle)
-            _ppci_to_net(result, net)
-            return
-
-        # run the Newton-Raphson power flow
-        result = _run_newton_raphson_pf(ppci, options)
-        ppc["success"] = ppci["success"]
-        ppc["iterations"] = ppci["iterations"]
-        ppc["et"] = ppci["et"]
-        if options["only_v_results"]:
-            _ppci_bus_to_ppc(result, ppc)
-            _ppci_other_to_ppc(result, ppc, options["mode"])
-            _clean_up(net, res=False)
-            return
-        # read the results from  result (==ppci) to net
-        _ppci_to_net(result, net)
-    except LoadflowNotConverged:
-        raise
+            verify_results(net, mode="dc")
+        else:
+            # run the Newton-Raphson power flow
+            result = _run_newton_raphson_pf(ppci, options)
+            ppc["success"] = ppci["success"]
+            ppc["iterations"] = ppci["iterations"]
+            ppc["et"] = ppci["et"]
+            if options["only_v_results"]:
+                _ppci_bus_to_ppc(result, ppc)
+                _ppci_other_to_ppc(result, ppc, options["mode"])
+                _clean_up(net, res=False)
+                return
+            verify_results(net, mode="pf")
     except Exception:
         _clean_up(net, res=False)
         raise
+
+    # read the results from result (==ppci) to net; _ppci_to_net handles _clean_up
+    _ppci_to_net(result, net)
 
 
 def _run_pf_algorithm(ppci, options, **kwargs):
