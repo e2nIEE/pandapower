@@ -520,19 +520,23 @@ def adaptation_phase_shifter(net: pandapowerNet, v_boundary):
     target_buses = list(v_boundary.bus.values)
     phase_errors = v_boundary.va_degree.values - net.res_bus.va_degree[target_buses].values
     vm_errors = v_boundary.vm_pu.values - net.res_bus.vm_pu[target_buses].values
+    branch_types = {"l": "line", "t": "trafo", "t3": "trafo3w"}
+    excluded_tags = ("eq_", "_integrated_", "_separate_")
     for idx, lb in enumerate(target_buses):
         if abs(vm_errors[idx]) > 1e-6 or abs(phase_errors[idx]) > 1e-6:
             (hb,) = create_buses(
                 net, 1, net.bus.vn_kv[lb] * (1 - vm_errors[idx]), name="phase_shifter_adapter_" + str(lb)
             )
             elm_dict = get_connected_elements_dict(net, lb, respect_switches=False)
+            switches = elm_dict.pop("switch", [])
+            moved = set()
             for e, e_list in elm_dict.items():
                 for i in e_list:
                     if "name" in net[e]:
                         name = str(net[e].name[i])
                     else:
                         name = ""
-                    if "eq_" not in name and "_integrated_" not in name and "_separate_" not in name:
+                    if not any(tag in name for tag in excluded_tags):
                         if e in ["impedance", "line", "dcline", "tcsc"]:
                             if net[e].from_bus[i] == lb:
                                 net[e].loc[i, "from_bus"] = hb
@@ -550,15 +554,33 @@ def adaptation_phase_shifter(net: pandapowerNet, v_boundary):
                                 net[e].loc[i, "mv_bus"] = hb
                             else:
                                 net[e].loc[i, "lv_bus"] = hb
-                        elif e == "switch":
-                            if net[e].bus[i] == lb:
-                                net[e].loc[i, "bus"] = hb
-                            else:  # bus-bus switch with the boundary bus as element
-                                net[e].loc[i, "element"] = hb
-                        elif e in ["bus", "load", "sgen", "gen", "shunt", "ward", "xward", "measurement"]:
+                        elif e in [
+                            "bus",
+                            "load",
+                            "sgen",
+                            "gen",
+                            "shunt",
+                            "ward",
+                            "xward",
+                            "storage",
+                            "motor",
+                            "asymmetric_load",
+                            "asymmetric_sgen",
+                            "svc",
+                            "ssc",
+                            "measurement",
+                        ]:
                             continue
                         else:
                             net[e].loc[i, "bus"] = hb
+                        moved.add((e, i))
+            for i in switches:
+                if net.switch.et[i] == "b":
+                    if not any(tag in str(net.switch.name[i]) for tag in excluded_tags):
+                        col = "bus" if net.switch.bus[i] == lb else "element"
+                        net.switch.loc[i, col] = hb
+                elif (branch_types[net.switch.et[i]], net.switch.element[i]) in moved:
+                    net.switch.loc[i, "bus"] = hb  # keep the switch at the terminal of its branch
             create_transformer_from_parameters(
                 net,
                 hb,
