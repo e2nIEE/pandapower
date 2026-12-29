@@ -525,7 +525,7 @@ def adaptation_phase_shifter(net: pandapowerNet, v_boundary):
             (hb,) = create_buses(
                 net, 1, net.bus.vn_kv[lb] * (1 - vm_errors[idx]), name="phase_shifter_adapter_" + str(lb)
             )
-            elm_dict = get_connected_elements_dict(net, lb)
+            elm_dict = get_connected_elements_dict(net, lb, respect_switches=False)
             for e, e_list in elm_dict.items():
                 for i in e_list:
                     if "name" in net[e]:
@@ -533,7 +533,7 @@ def adaptation_phase_shifter(net: pandapowerNet, v_boundary):
                     else:
                         name = ""
                     if "eq_" not in name and "_integrated_" not in name and "_separate_" not in name:
-                        if e in ["impedance", "line"]:
+                        if e in ["impedance", "line", "dcline", "tcsc"]:
                             if net[e].from_bus[i] == lb:
                                 net[e].loc[i, "from_bus"] = hb
                             else:
@@ -550,7 +550,12 @@ def adaptation_phase_shifter(net: pandapowerNet, v_boundary):
                                 net[e].loc[i, "mv_bus"] = hb
                             else:
                                 net[e].loc[i, "lv_bus"] = hb
-                        elif e in ["bus", "load", "sgen", "gen", "shunt", "ward", "xward"]:
+                        elif e == "switch":
+                            if net[e].bus[i] == lb:
+                                net[e].loc[i, "bus"] = hb
+                            else:  # bus-bus switch with the boundary bus as element
+                                net[e].loc[i, "element"] = hb
+                        elif e in ["bus", "load", "sgen", "gen", "shunt", "ward", "xward", "measurement"]:
                             continue
                         else:
                             net[e].loc[i, "bus"] = hb

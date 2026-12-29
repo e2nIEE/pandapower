@@ -8,6 +8,7 @@ from pandapower.create import (
     create_buses,
     create_dcline,
     create_line_from_parameters,
+    create_switch,
     create_transformer,
     create_transformer3w,
 )
@@ -99,6 +100,30 @@ def test_adaptation_phase_shifter_moves_connected_elements():
     assert lb not in net.line[["from_bus", "to_bus"]].values
     assert net.trafo.lv_bus.at[0] == hb
     assert net.trafo3w.lv_bus.at[0] == hb
+
+
+def test_adaptation_phase_shifter_moves_switches_and_dclines():
+    net = case9()
+    bus_bb, bus_dc = create_buses(net, 2, 345.0)
+    lb = 3
+    line = net.line.index[(net.line.from_bus == 8) & (net.line.to_bus == lb)][0]  # not the slack bus line
+    open_switch = create_switch(net, lb, line, et="l", closed=False)
+    bus_switch = create_switch(net, bus_bb, lb, et="b")
+    dcline = create_dcline(net, lb, bus_dc, p_mw=1.0, loss_percent=0, loss_mw=0, vm_from_pu=1.0, vm_to_pu=1.0)
+    create_line_from_parameters(net, 4, bus_dc, 1.0, 0.1, 1.0, 0.0, 1.0)
+    runpp(net, calculate_voltage_angles=True)
+    v_boundary = pd.DataFrame(
+        {"bus": [lb], "vm_pu": [net.res_bus.vm_pu[lb]], "va_degree": [net.res_bus.va_degree[lb] + 3]}
+    )
+    adaptation_phase_shifter(net, v_boundary)
+
+    hb = net.trafo.hv_bus.iat[-1]
+    assert net.switch.bus.at[open_switch] == hb
+    assert hb in net.line.loc[line, ["from_bus", "to_bus"]].values
+    assert net.switch.bus.at[bus_switch] == bus_bb
+    assert net.switch.element.at[bus_switch] == hb
+    assert net.dcline.from_bus.at[dcline] == hb
+    assert "bus" not in net.dcline.columns
 
 
 def test_drop_measurements_and_controllers():
