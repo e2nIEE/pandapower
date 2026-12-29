@@ -4,7 +4,16 @@ import pandas as pd
 import pytest
 
 from pandapower.control import ConstControl
-from pandapower.create import create_buses, create_dcline, create_transformer, create_transformer3w
+from pandapower.create import (
+    create_buses,
+    create_dcline,
+    create_line_from_parameters,
+    create_motor,
+    create_storage,
+    create_switch,
+    create_transformer,
+    create_transformer3w,
+)
 from pandapower.grid_equivalents.auxiliary import (
     _check_network,
     adaptation_phase_shifter,
@@ -56,6 +65,73 @@ def test_trafo_phase_shifter():
     net.res_bus.va_degree = net.res_bus.va_degree.values + 1e-3
     adaptation_phase_shifter(net, v)
     assert len(net.trafo) == 3
+
+
+@pytest.mark.parametrize("dvm, dva", [(0.02, 0.0), (0.0, 3.0), (0.02, 3.0)])
+def test_adaptation_phase_shifter_reaches_boundary_values(dvm, dva):
+    net = case9()
+    runpp(net, calculate_voltage_angles=True)
+    lb = 3  # a bus without load
+    vm_target = net.res_bus.vm_pu[lb] + dvm
+    va_target = net.res_bus.va_degree[lb] + dva
+    v_boundary = pd.DataFrame({"bus": [lb], "vm_pu": [vm_target], "va_degree": [va_target]})
+    adaptation_phase_shifter(net, v_boundary)
+
+    runpp(net, calculate_voltage_angles=True)
+    assert net.res_bus.vm_pu[lb] == pytest.approx(vm_target, abs=2e-3)  # the adapter is approximate
+    assert net.res_bus.va_degree[lb] == pytest.approx(va_target, abs=1e-2)
+
+
+def test_adaptation_phase_shifter_moves_connected_elements():
+    net = case9()
+    hv_bus, mv_bus = create_buses(net, 2, 345.0)
+    lb = 3
+    create_transformer(net, hv_bus, lb, "0.4 MVA 20/0.4 kV")
+    create_transformer3w(net, mv_bus, hv_bus, lb, "63/25/38 MVA 110/20/10 kV")
+    net.trafo.loc[0, ["vn_hv_kv", "vn_lv_kv", "shift_degree"]] = [345.0, 345.0, 0.0]
+    net.trafo3w.loc[0, ["vn_hv_kv", "vn_mv_kv", "vn_lv_kv"]] = 345.0
+    create_line_from_parameters(net, 0, hv_bus, 1.0, 0.1, 1.0, 0.0, 1.0)
+    runpp(net, calculate_voltage_angles=True)
+    v_boundary = pd.DataFrame(
+        {"bus": [lb], "vm_pu": [net.res_bus.vm_pu[lb] + 0.02], "va_degree": [net.res_bus.va_degree[lb]]}
+    )
+    adaptation_phase_shifter(net, v_boundary)
+
+    hb = net.trafo.hv_bus.iat[-1]
+    assert net.trafo.lv_bus.iat[-1] == lb
+    assert lb not in net.line[["from_bus", "to_bus"]].values
+    assert net.trafo.lv_bus.at[0] == hb
+    assert net.trafo3w.lv_bus.at[0] == hb
+
+
+def test_adaptation_phase_shifter_moves_switches_and_dclines():
+    net = case9()
+    bus_bb, bus_dc = create_buses(net, 2, 345.0)
+    lb = 3
+    line = net.line.index[(net.line.from_bus == 8) & (net.line.to_bus == lb)][0]  # not the slack bus line
+    open_switch = create_switch(net, lb, line, et="l", closed=False)
+    named_switch = create_switch(net, lb, line, et="l", name="eq_switch")
+    bus_switch = create_switch(net, bus_bb, lb, et="b")
+    create_motor(net, lb, pn_mech_mw=1.0, cos_phi=0.9)
+    create_storage(net, lb, p_mw=1.0, max_e_mwh=1.0)
+    dcline = create_dcline(net, lb, bus_dc, p_mw=1.0, loss_percent=0, loss_mw=0, vm_from_pu=1.0, vm_to_pu=1.0)
+    create_line_from_parameters(net, 4, bus_dc, 1.0, 0.1, 1.0, 0.0, 1.0)
+    runpp(net, calculate_voltage_angles=True)
+    v_boundary = pd.DataFrame(
+        {"bus": [lb], "vm_pu": [net.res_bus.vm_pu[lb]], "va_degree": [net.res_bus.va_degree[lb] + 3]}
+    )
+    adaptation_phase_shifter(net, v_boundary)
+
+    hb = net.trafo.hv_bus.iat[-1]
+    assert net.switch.bus.at[open_switch] == hb
+    assert net.switch.bus.at[named_switch] == hb
+    assert hb in net.line.loc[line, ["from_bus", "to_bus"]].values
+    assert net.switch.bus.at[bus_switch] == bus_bb
+    assert net.switch.element.at[bus_switch] == hb
+    assert net.dcline.from_bus.at[dcline] == hb
+    assert "bus" not in net.dcline.columns
+    assert net.motor.bus.at[0] == lb
+    assert net.storage.bus.at[0] == lb
 
 
 def test_drop_measurements_and_controllers():
