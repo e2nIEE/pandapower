@@ -521,7 +521,7 @@ def adaptation_phase_shifter(net: pandapowerNet, v_boundary):
     phase_errors = v_boundary.va_degree.values - net.res_bus.va_degree[target_buses].values
     vm_errors = v_boundary.vm_pu.values - net.res_bus.vm_pu[target_buses].values
     for idx, lb in enumerate(target_buses):
-        if abs(vm_errors[idx]) > 1e-6 and abs(vm_errors[idx]) > 1e-6:
+        if abs(vm_errors[idx]) > 1e-6 or abs(phase_errors[idx]) > 1e-6:
             (hb,) = create_buses(
                 net, 1, net.bus.vn_kv[lb] * (1 - vm_errors[idx]), name="phase_shifter_adapter_" + str(lb)
             )
@@ -535,21 +535,21 @@ def adaptation_phase_shifter(net: pandapowerNet, v_boundary):
                     if "eq_" not in name and "_integrated_" not in name and "_separate_" not in name:
                         if e in ["impedance", "line"]:
                             if net[e].from_bus[i] == lb:
-                                net[e].from_bus[i] = hb
+                                net[e].loc[i, "from_bus"] = hb
                             else:
-                                net[e].to_bus[i] = hb
+                                net[e].loc[i, "to_bus"] = hb
                         elif e == "trafo":
                             if net[e].hv_bus[i] == lb:
                                 net[e].loc[i, "hv_bus"] = hb
                             else:
-                                net[e].lv_bus[i] = hb
+                                net[e].loc[i, "lv_bus"] = hb
                         elif e == "trafo3w":
                             if net[e].hv_bus[i] == lb:
-                                net[e].hv_bus[i] = hb
+                                net[e].loc[i, "hv_bus"] = hb
                             elif net[e].mv_bus[i] == lb:
-                                net[e].mv_bus[i] = hb
+                                net[e].loc[i, "mv_bus"] = hb
                             else:
-                                net[e].lv_bus[i] = lb
+                                net[e].loc[i, "lv_bus"] = hb
                         elif e in ["bus", "load", "sgen", "gen", "shunt", "ward", "xward"]:
                             continue
                         else:
@@ -565,7 +565,7 @@ def adaptation_phase_shifter(net: pandapowerNet, v_boundary):
                 vk_percent=100,
                 pfe_kw=0.0,
                 i0_percent=0.0,
-                tap_step_degree=-phase_errors[idx],
+                shift_degree=-phase_errors[idx],
                 name="phase_shifter_adapter_" + str(lb),
             )
     return net

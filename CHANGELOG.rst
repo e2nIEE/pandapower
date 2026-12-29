@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [FIXED] ``adaptation_phase_shifter`` did not change the network: elements were not moved to the adapter bus under pandas 3 (chained assignment), the phase shift was passed as ``tap_step_degree`` without a tap changer and was ignored, a pure phase error added no transformer, and the lv side of a ``trafo3w`` was not moved
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings
