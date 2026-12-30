@@ -26,8 +26,7 @@ from pandapower.pypower.util import sub2ind
 
 
 def _no_load_angles(bus, branch):
-    """
-    Voltage angles in radians without any load: the reference angle, moved by the phase shifts of the transformers.
+    """Voltage angles in radians without any load: the reference angle, moved by the transformers' phase shifts.
 
     They are the start of the OPF. The solver rarely converges if the start ignores a phase shift of 150 degrees, as
     transformers of vector group Dyn5 have.
