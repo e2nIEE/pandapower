@@ -184,6 +184,10 @@ def _evaluate_net(net: pandapowerNet, levelorder, ctrl_variables, **kwargs):
         run_funct(net, **kwargs)  # run can be runpp, runopf or whatever
     except errors:
         net._ppc = None
+        for seq in (0, 1, 2):
+            key = f"_ppc{seq}"
+            if key in net:
+                net[key] = None
         if ctrl_variables["continue_on_divergence"]:
             # give a chance to controllers to "repair" the control step if load flow
             # didn't converge

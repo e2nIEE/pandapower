@@ -651,5 +651,272 @@ def test_timeseries_without_tdpf_has_no_tracker():
     assert ts_variables["transformer_thermal_tracker"] is None
 
 
+def _create_3ph_timeseries_net():
+    from pandapower.create import (
+        create_asymmetric_load,
+        create_asymmetric_sgen,
+        create_bus,
+        create_ext_grid,
+        create_line_from_parameters,
+        create_load,
+        create_transformer_from_parameters,
+    )
+
+    net = pandapowerNet(name="test_3ph_ts_recycle")
+    b0 = create_bus(net, vn_kv=20.0)
+    b1 = create_bus(net, vn_kv=0.4)
+    b2 = create_bus(net, vn_kv=0.4)
+    create_ext_grid(net, bus=b0, vm_pu=1.0, s_sc_max_mva=1000.0, rx_max=0.1, r0x0_max=0.1, x0x_max=1.0)
+    create_transformer_from_parameters(
+        net,
+        hv_bus=b0,
+        lv_bus=b1,
+        sn_mva=0.4,
+        vn_hv_kv=20.0,
+        vn_lv_kv=0.4,
+        vkr_percent=1.0,
+        vk_percent=4.0,
+        pfe_kw=0.5,
+        i0_percent=0.2,
+        vector_group="Dyn",
+        vk0_percent=4.0,
+        vkr0_percent=1.0,
+        mag0_percent=100.0,
+        mag0_rx=0.1,
+        si0_hv_partial=0.9,
+        tap_changer_type="Ratio",
+        tap_side="hv",
+        tap_neutral=0,
+        tap_min=-2,
+        tap_max=2,
+        tap_step_percent=2.5,
+        tap_pos=0,
+    )
+    create_line_from_parameters(
+        net,
+        b1,
+        b2,
+        length_km=0.2,
+        r_ohm_per_km=0.2,
+        x_ohm_per_km=0.08,
+        c_nf_per_km=200.0,
+        r0_ohm_per_km=0.8,
+        x0_ohm_per_km=0.32,
+        c0_nf_per_km=100.0,
+        max_i_ka=0.3,
+    )
+    create_load(net, b2, p_mw=0.02, q_mvar=0.005)
+    create_asymmetric_load(
+        net, b2, p_a_mw=0.01, p_b_mw=0.02, p_c_mw=0.015, q_a_mvar=0.002, q_b_mvar=0.004, q_c_mvar=0.003
+    )
+    create_asymmetric_sgen(net, b2, p_a_mw=0.005, p_b_mw=0.003, p_c_mw=0.004, q_a_mvar=0.0, q_b_mvar=0.0, q_c_mvar=0.0)
+    return net
+
+
+def test_const_control_asymmetric_recycle():
+    net = _create_3ph_timeseries_net()
+    ds = DFData(pd.DataFrame({"p_a": [0.01, 0.02], "q_b": [0.001, 0.003], "scaling": [1.0, 1.5], "t": ["wye", "wye"]}))
+
+    c_load_p = ConstControl(net, "asymmetric_load", "p_a_mw", element_index=0, data_source=ds, profile_name="p_a")
+    c_load_q = ConstControl(net, "asymmetric_load", "q_b_mvar", element_index=0, data_source=ds, profile_name="q_b")
+    c_sgen_s = ConstControl(net, "asymmetric_sgen", "scaling", element_index=0, data_source=ds, profile_name="scaling")
+    c_unsupported = ConstControl(net, "asymmetric_load", "type", element_index=0, data_source=ds, profile_name="t")
+
+    expected = {"trafo": False, "gen": False, "bus_pq": True}
+    assert net.controller.at[c_load_p.index, "recycle"] == expected
+    assert net.controller.at[c_load_q.index, "recycle"] == expected
+    assert net.controller.at[c_sgen_s.index, "recycle"] == expected
+    assert net.controller.at[c_unsupported.index, "recycle"] is False
+
+
+def test_runpp_3ph_timeseries_recycle(monkeypatch):
+    import pandapower.pf.runpp_3ph as runpp_3ph_mod
+    from pandapower.pf.runpp_3ph import runpp_3ph
+    from pandapower.timeseries.run_time_series import init_time_series
+
+    steps = range(5)
+    profiles = pd.DataFrame(
+        {
+            "load_p": [0.02, 0.03, 0.015, 0.04, 0.025],
+            "asym_load_pa": [0.01, 0.025, 0.005, 0.03, 0.012],
+            "asym_sgen_pb": [0.003, 0.008, 0.001, 0.006, 0.004],
+        },
+        index=list(steps),
+    )
+    ds = DFData(profiles)
+
+    def build_net():
+        net = _create_3ph_timeseries_net()
+        ConstControl(net, "load", "p_mw", element_index=0, data_source=ds, profile_name="load_p", recycle=True)
+        ConstControl(
+            net, "asymmetric_load", "p_a_mw", element_index=0, data_source=ds, profile_name="asym_load_pa", recycle=True
+        )
+        ConstControl(
+            net, "asymmetric_sgen", "p_b_mw", element_index=0, data_source=ds, profile_name="asym_sgen_pb", recycle=True
+        )
+        ow = OutputWriter(net, output_path=tempfile.gettempdir(), output_file_type=".json", log_variables=[])
+        for table, var in [
+            ("res_bus_3ph", "vm_a_pu"),
+            ("res_bus_3ph", "vm_b_pu"),
+            ("res_bus_3ph", "vm_c_pu"),
+            ("res_bus_3ph", "va_a_degree"),
+            ("res_line_3ph", "i_a_from_ka"),
+            ("res_ext_grid_3ph", "p_a_mw"),
+        ]:
+            ow.log_variable(table, var)
+        return net
+
+    net_ref = build_net()
+    net_rec = build_net()
+
+    ts_vars = init_time_series(copy.deepcopy(net_rec), steps, run=runpp_3ph, verbose=False)
+    assert ts_vars["recycle_options"] == {
+        "trafo": False,
+        "gen": False,
+        "bus_pq": True,
+        "batch_read": False,
+        "only_v_results": False,
+    }
+
+    make_ybus_calls = 0
+    orig_make_ybus = runpp_3ph_mod.makeYbus
+
+    def counting_make_ybus(*args, **kwargs):
+        nonlocal make_ybus_calls
+        make_ybus_calls += 1
+        return orig_make_ybus(*args, **kwargs)
+
+    monkeypatch.setattr(runpp_3ph_mod, "makeYbus", counting_make_ybus)
+
+    run_timeseries(net_ref, steps, run=runpp_3ph, recycle=False, numba=False, verbose=False)
+    ref_calls = make_ybus_calls
+    make_ybus_calls = 0
+
+    run_timeseries(net_rec, steps, run=runpp_3ph, recycle=True, numba=False, verbose=False)
+    rec_calls = make_ybus_calls
+
+    # Ybus (3 sequence matrices + 2 no-ext-grid matrices) built only on the first step when recycling
+    assert rec_calls == 5
+    assert ref_calls == 5 * len(steps)
+
+    ow_ref = net_ref.output_writer.at[0, "object"].output
+    ow_rec = net_rec.output_writer.at[0, "object"].output
+    for key in ow_ref:
+        if key == "Parameters":
+            assert ow_rec[key].equals(ow_ref[key])
+            continue
+        assert np.allclose(ow_rec[key].values, ow_ref[key].values, atol=1e-6), f"mismatch in {key}"
+
+    # cleanup() clears all sequence ppc caches
+    for seq in (0, 1, 2):
+        assert net_rec[f"_ppc{seq}"] is None
+
+
+def test_runpp_3ph_timeseries_recycle_with_trafo_updates():
+    from pandapower.pf.runpp_3ph import runpp_3ph
+
+    steps = range(4)
+    ds = DFData(
+        pd.DataFrame(
+            {
+                "asym_load_pa": [0.01, 0.02, 0.015, 0.03],
+                "tap_pos": [0, 1, -1, 2],
+            },
+            index=list(steps),
+        )
+    )
+
+    def build_net():
+        net = _create_3ph_timeseries_net()
+        ConstControl(
+            net, "asymmetric_load", "p_a_mw", element_index=0, data_source=ds, profile_name="asym_load_pa", recycle=True
+        )
+        ConstControl(net, "trafo", "tap_pos", element_index=0, data_source=ds, profile_name="tap_pos", recycle=True)
+        ow = OutputWriter(net, output_path=tempfile.gettempdir(), output_file_type=".json", log_variables=[])
+        ow.log_variable("res_bus_3ph", "vm_a_pu")
+        ow.log_variable("res_bus_3ph", "vm_b_pu")
+        ow.log_variable("res_bus_3ph", "va_a_degree")
+        return net
+
+    net_ref = build_net()
+    net_rec = build_net()
+
+    run_timeseries(net_ref, steps, run=runpp_3ph, recycle=False, numba=False, verbose=False)
+    run_timeseries(net_rec, steps, run=runpp_3ph, recycle=True, numba=False, verbose=False)
+
+    ow_ref = net_ref.output_writer.at[0, "object"].output
+    ow_rec = net_rec.output_writer.at[0, "object"].output
+    for key in ow_ref:
+        if key == "Parameters":
+            assert ow_rec[key].equals(ow_ref[key])
+            continue
+        assert np.allclose(ow_rec[key].values, ow_ref[key].values, atol=1e-6), f"mismatch in {key}"
+    # Ensure the Ratio tap changer actually shifted bus voltages across steps
+    assert np.ptp(ow_ref["res_bus_3ph.vm_a_pu"][1].values) > 1e-2
+
+
+def test_runpp_3ph_recycle_trafo_only_rebuilds_sbus():
+    from pandapower.pf.runpp_3ph import runpp_3ph
+    from pandapower.timeseries.run_time_series import init_time_series
+
+    steps = range(4)
+    ds = DFData(pd.DataFrame({"tap_pos": [0, 1, -1, 2]}, index=list(steps)))
+
+    def build_net():
+        net = _create_3ph_timeseries_net()
+        ConstControl(net, "trafo", "tap_pos", element_index=0, data_source=ds, profile_name="tap_pos", recycle=True)
+        ow = OutputWriter(net, output_path=tempfile.gettempdir(), output_file_type=".json", log_variables=[])
+        ow.log_variable("res_bus_3ph", "vm_a_pu")
+        ow.log_variable("res_bus_3ph", "vm_b_pu")
+        ow.log_variable("res_bus_3ph", "va_a_degree")
+        return net
+
+    net_ref = build_net()
+    net_rec = build_net()
+
+    ts_vars = init_time_series(copy.deepcopy(net_rec), steps, run=runpp_3ph, verbose=False)
+    assert ts_vars["recycle_options"]["trafo"] is True
+    assert ts_vars["recycle_options"]["bus_pq"] is False
+    assert ts_vars["recycle_options"]["gen"] is False
+
+    run_timeseries(net_ref, steps, run=runpp_3ph, recycle=False, numba=False, verbose=False)
+    run_timeseries(net_rec, steps, run=runpp_3ph, recycle=True, numba=False, verbose=False)
+
+    ow_ref = net_ref.output_writer.at[0, "object"].output
+    ow_rec = net_rec.output_writer.at[0, "object"].output
+    for key in ow_ref:
+        if key == "Parameters":
+            assert ow_rec[key].equals(ow_ref[key])
+            continue
+        assert np.allclose(ow_rec[key].values, ow_ref[key].values, atol=1e-6), f"mismatch in {key}"
+    assert np.ptp(ow_ref["res_bus_3ph.vm_a_pu"][1].values) > 1e-2
+
+
+def test_runpp_3ph_divergence_clears_sequence_ppc():
+    from pandapower.control.run_control import _evaluate_net
+    from pandapower.powerflow import LoadflowNotConverged
+
+    net = _create_3ph_timeseries_net()
+    net["_ppc"] = {"stale": True}
+    net["_ppc0"] = {"stale": 0}
+    net["_ppc1"] = {"stale": 1}
+    net["_ppc2"] = {"stale": 2}
+    net["converged"] = False
+
+    def failing_run(net, **kwargs):
+        raise LoadflowNotConverged("simulated divergence")
+
+    ctrl_variables = {
+        "run": failing_run,
+        "errors": (LoadflowNotConverged,),
+        "continue_on_divergence": True,
+    }
+    _evaluate_net(net, levelorder=[], ctrl_variables=ctrl_variables)
+
+    assert net._ppc is None
+    for seq in (0, 1, 2):
+        assert net[f"_ppc{seq}"] is None
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-xs"])

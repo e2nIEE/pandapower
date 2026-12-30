@@ -296,6 +296,7 @@ def runpp_3ph(
     if max_iteration == "auto":
         max_iteration = default_max_iteration["nr"]
 
+    recycle = _normalize_recycle_3ph(recycle)
     neglect_open_switch_branches = kwargs.get("neglect_open_switch_branches", False)
     only_v_results = kwargs.get("only_v_results", False)
     net._options = {}
@@ -310,7 +311,7 @@ def runpp_3ph(
         init_va_degree=init,
         enforce_p_lims=False,
         enforce_q_lims=enforce_q_lims,
-        recycle=None,
+        recycle=recycle,
         voltage_depend_loads=False,
         neglect_open_switch_branches=neglect_open_switch_branches,
     )
@@ -433,7 +434,12 @@ def runpp_3ph(
         # =============================================================================
         # Conduct Positive sequence power flow
         # =============================================================================
-        _run_newton_raphson_pf(ppci1, net._options)
+        # Outer iterations rewrite sequence PD/QD in place, so the inner solver must
+        # rebuild Sbus even when the caller's recycle dict has bus_pq=False and gen=False.
+        nr_options = (
+            {**net._options, "recycle": {**recycle, "bus_pq": True}} if isinstance(recycle, dict) else net._options
+        )
+        _run_newton_raphson_pf(ppci1, nr_options)
         # =============================================================================
         # Conduct Negative and Zero sequence power flow
         # =============================================================================
@@ -464,8 +470,8 @@ def runpp_3ph(
     ppci0["bus"][ref, BS] -= bs_eg
     ppci2["bus"][ref, GS] -= gs_eg
     ppci2["bus"][ref, BS] -= bs_eg
-    y_0_pu, y_0_f, y_0_t = makeYbus(ppci0["baseMVA"], ppci0["bus"], ppci0["branch"])
-    y_2_pu, y_2_f, y_2_t = makeYbus(ppci2["baseMVA"], ppci2["bus"], ppci2["branch"])
+    y_0_pu, y_0_f, y_0_t = _get_y_bus_no_eg(ppci0, recycle)
+    y_2_pu, y_2_f, y_2_t = _get_y_bus_no_eg(ppci2, recycle)
     # revert the change, otherwise repeated calculation with recycled elements will fail
     ppci0["bus"][ref, GS] += gs_eg
     ppci0["bus"][ref, BS] += bs_eg
@@ -564,6 +570,34 @@ def runpp_3ph(
         net["converged"] = True
 
     _clean_up(net)
+
+
+def _normalize_recycle_3ph(recycle: dict | None) -> dict | None:
+    """Normalize both timeseries-style (trafo/gen/bus_pq) and legacy 3ph (Ybus/bus_pq) recycle dicts."""
+    if not isinstance(recycle, dict):
+        return None
+    normalized = {
+        "trafo": bool(recycle.get("trafo", False)),
+        "gen": bool(recycle.get("gen", False)),
+        "bus_pq": bool(recycle.get("bus_pq", False)),
+    }
+    if "Ybus" in recycle:
+        normalized["Ybus"] = bool(recycle["Ybus"])
+        if "trafo" not in recycle:
+            normalized["trafo"] = not normalized["Ybus"]
+    else:
+        normalized["Ybus"] = not normalized["trafo"]
+    return normalized
+
+
+def _get_y_bus_no_eg(ppci, recycle):
+    internal = ppci["internal"]
+    if recycle and recycle["Ybus"] and "Ybus_no_eg" in internal and internal["Ybus_no_eg"].size:
+        return internal["Ybus_no_eg"], internal["Yf_no_eg"], internal["Yt_no_eg"]
+    y_bus, y_f, y_t = makeYbus(ppci["baseMVA"], ppci["bus"], ppci["branch"])
+    if recycle and recycle["Ybus"]:
+        internal["Ybus_no_eg"], internal["Yf_no_eg"], internal["Yt_no_eg"] = y_bus, y_f, y_t
+    return y_bus, y_f, y_t
 
 
 def _current_from_voltage_results(y_0_pu, y_1_pu, y_2_pu, v_012_pu):
