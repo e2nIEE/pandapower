@@ -6,7 +6,7 @@ import logging
 import warnings
 from sys import stdout
 
-from numpy import allclose, concatenate
+from numpy import allclose, concatenate, pi
 from scipy.sparse import csr_matrix as sparse
 
 from pandapower.auxiliary import OPFNotConverged, _add_auxiliary_elements, _clean_up
@@ -14,8 +14,10 @@ from pandapower.network import pandapowerNet
 from pandapower.pd2ppc import _pd2ppc
 from pandapower.pf.run_newton_raphson_pf import _run_newton_raphson_pf
 from pandapower.pypower.add_userfcn import add_userfcn
-from pandapower.pypower.idx_bus import VM
+from pandapower.pypower.idx_brch import BR_X
+from pandapower.pypower.idx_bus import BUS_TYPE, REF, VA, VM
 from pandapower.pypower.opf import opf
+from pandapower.pypower.pipsopf_solver import _no_load_angles
 from pandapower.pypower.ppoption import ppoption
 from pandapower.pypower.printpf import printpf
 from pandapower.results import _copy_results_ppci_to_ppc, _extract_results, init_results, verify_results
@@ -56,6 +58,9 @@ def _optimal_powerflow(net: pandapowerNet, verbose, suppress_warnings, **kwargs)
 
     if init == "pf":
         ppci = _run_pf_before_opf(net, ppci)
+        if not ppci["success"]:
+            logger.warning("The power flow before the OPF did not converge. The OPF uses a flat start instead.")
+            ppopt["INIT"] = "flat"
     if suppress_warnings:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -120,4 +125,12 @@ def _run_pf_before_opf(net: pandapowerNet, ppci):
     net._options["tolerance"] = 1e-8
     net._options["max_iteration"] = 10
     net._options["algorithm"] = "nr"
+    # like runpp with init="auto": the phase shifts of transformers can prevent convergence from a flat start
+    net._options["init_va_degree"] = "dc" if net._options["calculate_voltage_angles"] else "flat"
+    if net._options["calculate_voltage_angles"] and (ppci["branch"][:, BR_X] == 0).any():
+        # a DC power flow cannot represent a branch without reactance: start with the angles without load instead.
+        # Every reference bus keeps its own angle.
+        net._options["init_va_degree"] = "flat"
+        not_ref = ppci["bus"][:, BUS_TYPE] != REF
+        ppci["bus"][not_ref, VA] = _no_load_angles(ppci["bus"], ppci["branch"])[not_ref] * (180 / pi)
     return _run_newton_raphson_pf(ppci, net["_options"])
