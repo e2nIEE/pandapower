@@ -204,6 +204,7 @@ def select_subnet(
                 net.switch[net.switch.et == "b"].element.isin(p2.bus.index),
                 net.switch[net.switch.et == "l"].element.isin(p2.line.index),
                 net.switch[net.switch.et == "t"].element.isin(p2.trafo.index),
+                net.switch[net.switch.et == "t3"].element.isin(p2.trafo3w.index),
             ],
             sort=False,
         )

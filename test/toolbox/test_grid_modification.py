@@ -440,6 +440,39 @@ def test_select_subnet():
     assert net2.switch[net2.switch.et == "b"].index.isin(subnet.switch.index).all()
 
 
+@pytest.mark.parametrize("keep_everything_else", [False, True])
+def test_select_subnet_trafo3w_switches(keep_everything_else):
+    # two three-winding transformers at the same hv bus, each with switches at the hv and lv side
+    net = pandapowerNet(name="trafo3w switches")
+    (hv,) = create_buses(net, 1, 110)
+    mv1, mv2 = create_buses(net, 2, 20)
+    lv1, lv2 = create_buses(net, 2, 10)
+    create_ext_grid(net, hv)
+    t1 = create_transformer3w(net, hv, mv1, lv1, "63/25/38 MVA 110/20/10 kV", index=3)
+    t2 = create_transformer3w(net, hv, mv2, lv2, "63/25/38 MVA 110/20/10 kV", index=7)
+    create_loads(net, [mv1, lv1, mv2, lv2], p_mw=[10, 5, 10, 5], q_mvar=[2, 1, 2, 1])
+    sw_hv1 = create_switch(net, hv, t1, et="t3", closed=True)
+    sw_lv1 = create_switch(net, lv1, t1, et="t3", closed=False)
+    create_switch(net, hv, t2, et="t3", closed=True)
+    create_switch(net, lv2, t2, et="t3", closed=False)
+
+    # all buses are selected -> all switches are kept
+    same_net = select_subnet(net, net.bus.index, keep_everything_else=keep_everything_else)
+    assert dataframes_equal(net.switch, same_net.switch)
+
+    # only the switches of the selected transformer are kept, even though the hv bus is shared
+    subnet = select_subnet(net, [hv, mv1, lv1], keep_everything_else=keep_everything_else)
+    assert list(subnet.trafo3w.index) == [t1]
+    assert list(subnet.switch.index) == [sw_hv1, sw_lv1]
+
+    # the open switch still disconnects the lv bus. The second transformer is connected to the slack bus and does
+    # not affect the voltages of the first one, so they are the same as in the original net
+    runpp(net)
+    runpp(subnet)
+    assert np.isnan(subnet.res_bus.at[lv1, "vm_pu"])
+    assert np.isclose(subnet.res_bus.at[mv1, "vm_pu"], net.res_bus.at[mv1, "vm_pu"], rtol=0, atol=1e-9)
+
+
 def test_add_zones_to_elements():
     net = create_cigre_network_mv()
 
