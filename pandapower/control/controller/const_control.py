@@ -101,7 +101,18 @@ class ConstControl(Controller):
         self.set_recycle(net)
 
     def set_recycle(self, net):
-        allowed_elements = ["load", "sgen", "storage", "gen", "ext_grid", "trafo", "trafo3w", "line"]
+        allowed_elements = [
+            "load",
+            "asymmetric_load",
+            "sgen",
+            "asymmetric_sgen",
+            "storage",
+            "gen",
+            "ext_grid",
+            "trafo",
+            "trafo3w",
+            "line",
+        ]
         if net.controller.at[self.index, "recycle"] is False or self.element not in allowed_elements:
             # if recycle is set to False by the user when creating the controller it is deactivated
             # or when const control controls an element which is not able to be recycled
@@ -109,7 +120,12 @@ class ConstControl(Controller):
             return
         # these variables determine what is re-calculated during a time series run
         recycle = {"trafo": False, "gen": False, "bus_pq": False}
-        if self.element in ["sgen", "load", "storage"] and self.variable in ["p_mw", "q_mvar", "scaling"]:
+        if (
+            self.element in ["sgen", "load", "storage"]
+            and self.variable in ["p_mw", "q_mvar", "scaling"]
+            or self.element in ["asymmetric_sgen", "asymmetric_load"]
+            and self.variable in ["p_a_mw", "p_b_mw", "p_c_mw", "q_a_mvar", "q_b_mvar", "q_c_mvar", "scaling"]
+        ):
             recycle["bus_pq"] = True
         if (
             self.element in ["gen"]

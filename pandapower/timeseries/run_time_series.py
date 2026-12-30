@@ -211,7 +211,7 @@ def _check_output_writer_recyclability(net: pandapowerNet, recycle, run, tdpf=Fa
     recycle["only_v_results"] = False
     new_log_variables = []
 
-    if hasattr(run, "__name__") and run.__name__ == "rundcpp":
+    if hasattr(run, "__name__") and run.__name__ in ("rundcpp", "runpp_3ph"):
         recycle["only_v_results"] = False
         recycle["batch_read"] = False
         return recycle
@@ -325,7 +325,7 @@ def init_time_series(
     # get run function
     run = kwargs.pop("run", runpp)
     recycle_options = None
-    if hasattr(run, "__name__") and (run.__name__ == "runpp" or run.__name__ == "rundcpp"):
+    if hasattr(run, "__name__") and run.__name__ in ("runpp", "rundcpp", "runpp_3ph"):
         # use faster runpp options if possible
         recycle_options = get_recycle_settings(net, run=run, **kwargs)
 
@@ -357,6 +357,10 @@ def cleanup(net: pandapowerNet, ts_variables):
         # Todo: delete internal variables and dumped results which are not needed
         net._ppc = None  # remove _ppc because if recycle == True and a new timeseries calculation is started with a
         # different setup (in_service of lines or trafos, open switches etc.) it can lead to a disaster
+        for seq in (0, 1, 2):
+            key = f"_ppc{seq}"
+            if key in net:
+                net[key] = None
 
 
 def print_progress(i, time_step, time_steps, verbose, **kwargs):
