@@ -434,7 +434,12 @@ def runpp_3ph(
         # =============================================================================
         # Conduct Positive sequence power flow
         # =============================================================================
-        _run_newton_raphson_pf(ppci1, net._options)
+        # Outer iterations rewrite sequence PD/QD in place, so the inner solver must
+        # rebuild Sbus even when the caller's recycle dict has bus_pq=False and gen=False.
+        nr_options = (
+            {**net._options, "recycle": {**recycle, "bus_pq": True}} if isinstance(recycle, dict) else net._options
+        )
+        _run_newton_raphson_pf(ppci1, nr_options)
         # =============================================================================
         # Conduct Negative and Zero sequence power flow
         # =============================================================================

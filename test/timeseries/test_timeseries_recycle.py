@@ -684,6 +684,7 @@ def _create_3ph_timeseries_net():
         mag0_percent=100.0,
         mag0_rx=0.1,
         si0_hv_partial=0.9,
+        tap_changer_type="Ratio",
         tap_side="hv",
         tap_neutral=0,
         tap_min=-2,
@@ -850,6 +851,71 @@ def test_runpp_3ph_timeseries_recycle_with_trafo_updates():
             assert ow_rec[key].equals(ow_ref[key])
             continue
         assert np.allclose(ow_rec[key].values, ow_ref[key].values, atol=1e-6), f"mismatch in {key}"
+    # Ensure the Ratio tap changer actually shifted bus voltages across steps
+    assert np.ptp(ow_ref["res_bus_3ph.vm_a_pu"][1].values) > 1e-2
+
+
+def test_runpp_3ph_recycle_trafo_only_rebuilds_sbus():
+    from pandapower.pf.runpp_3ph import runpp_3ph
+    from pandapower.timeseries.run_time_series import init_time_series
+
+    steps = range(4)
+    ds = DFData(pd.DataFrame({"tap_pos": [0, 1, -1, 2]}, index=list(steps)))
+
+    def build_net():
+        net = _create_3ph_timeseries_net()
+        ConstControl(net, "trafo", "tap_pos", element_index=0, data_source=ds, profile_name="tap_pos", recycle=True)
+        ow = OutputWriter(net, output_path=tempfile.gettempdir(), output_file_type=".json", log_variables=[])
+        ow.log_variable("res_bus_3ph", "vm_a_pu")
+        ow.log_variable("res_bus_3ph", "vm_b_pu")
+        ow.log_variable("res_bus_3ph", "va_a_degree")
+        return net
+
+    net_ref = build_net()
+    net_rec = build_net()
+
+    ts_vars = init_time_series(copy.deepcopy(net_rec), steps, run=runpp_3ph, verbose=False)
+    assert ts_vars["recycle_options"]["trafo"] is True
+    assert ts_vars["recycle_options"]["bus_pq"] is False
+    assert ts_vars["recycle_options"]["gen"] is False
+
+    run_timeseries(net_ref, steps, run=runpp_3ph, recycle=False, numba=False, verbose=False)
+    run_timeseries(net_rec, steps, run=runpp_3ph, recycle=True, numba=False, verbose=False)
+
+    ow_ref = net_ref.output_writer.at[0, "object"].output
+    ow_rec = net_rec.output_writer.at[0, "object"].output
+    for key in ow_ref:
+        if key == "Parameters":
+            assert ow_rec[key].equals(ow_ref[key])
+            continue
+        assert np.allclose(ow_rec[key].values, ow_ref[key].values, atol=1e-6), f"mismatch in {key}"
+    assert np.ptp(ow_ref["res_bus_3ph.vm_a_pu"][1].values) > 1e-2
+
+
+def test_runpp_3ph_divergence_clears_sequence_ppc():
+    from pandapower.control.run_control import _evaluate_net
+    from pandapower.powerflow import LoadflowNotConverged
+
+    net = _create_3ph_timeseries_net()
+    net["_ppc"] = {"stale": True}
+    net["_ppc0"] = {"stale": 0}
+    net["_ppc1"] = {"stale": 1}
+    net["_ppc2"] = {"stale": 2}
+    net["converged"] = False
+
+    def failing_run(net, **kwargs):
+        raise LoadflowNotConverged("simulated divergence")
+
+    ctrl_variables = {
+        "run": failing_run,
+        "errors": (LoadflowNotConverged,),
+        "continue_on_divergence": True,
+    }
+    _evaluate_net(net, levelorder=[], ctrl_variables=ctrl_variables)
+
+    assert net._ppc is None
+    for seq in (0, 1, 2):
+        assert net[f"_ppc{seq}"] is None
 
 
 if __name__ == "__main__":
