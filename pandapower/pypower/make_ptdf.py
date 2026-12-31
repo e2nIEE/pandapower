@@ -41,7 +41,7 @@ def makePTDF(
     column specifies how the slack should be handled for injections
     at that bus.
     To restrict the PTDF computation to a subset of branches, supply a list of ppci branch indices in C{branch_id}.
-    If C{reduced==True}, the output is reduced to the branches given in C{branch_id}, otherwise the complement rows are set to NaN.
+    If C{reduced==True}, the output is reduced to the branches given in C{branch_id}, otherwise the unselected rows are zero.
     @see: L{makeLODF}
     @author: Ray Zimmerman (PSERC Cornell)
     """
@@ -61,50 +61,34 @@ def makePTDF(
 
     nb = bus.shape[0]
     nbr = branch.shape[0]
-    noref = arange(1, nb)  ## use bus 1 for voltage angle reference
+    noref = slice(1, None)  ## use bus 1 for voltage angle reference
     noslack = find(arange(nb) != slack_bus)
 
     ## check that bus numbers are equal to indices to bus (one set of bus numbers)
     if any(bus[:, BUS_I] != arange(nb)):
         stderr.write("makePTDF: buses must be numbered consecutively")
 
-    if reduced:
-        H = zeros((len(branch_id), nb))
-    else:
-        H = zeros((nbr, nb))
-    # compute PTDF for single slack_bus
-    if using_sparse_solver:
-        Bbus, Bf, *_ = makeBdc(bus, branch, return_csr=False)
+    Bbus, Bf, *_ = makeBdc(bus, branch, return_csr=not using_sparse_solver)
+    # Select the monitored branches while Bf is still sparse.
+    if branch_id is not None:
+        Bf = Bf[branch_id, :]
+    if result_side == 1:
+        Bf *= -1
 
-        Bbus = Bbus.real
-        if result_side == 1:
-            Bf *= -1
-        if branch_id is not None:
-            Bf = Bf.real.toarray()
-            if reduced:
-                H[:, noslack] = spsolve(Bbus[ix_(noslack, noref)].T, Bf[ix_(branch_id, noref)].T).T
-            else:
-                H[ix_(branch_id, noslack)] = spsolve(Bbus[ix_(noslack, noref)].T, Bf[ix_(branch_id, noref)].T).T
-        elif Bf.shape[0] < 2000:
-            Bf = Bf.real.toarray()
-            H[:, noslack] = spsolve(Bbus[ix_(noslack, noref)].T, Bf[:, noref].T).T
-        else:
-            # Use memory saving modus
-            Bbus_fact = factorized(Bbus[ix_(noslack, noref)].T)
-            for i in range(0, Bf.shape[0], 32):
-                H[i : i + 32, noslack] = Bbus_fact(Bf[i : i + 32, noref].real.toarray().T).T
+    H = zeros((Bf.shape[0] if reduced else nbr, nb))
+    rows = arange(Bf.shape[0]) if branch_id is None or reduced else ix_(branch_id)[0]
+    Bbus = Bbus.real if using_sparse_solver else Bbus.real.toarray()
+    Bbus = Bbus[noslack, noref].T
+    if using_sparse_solver and nbr >= 2000:
+        # Reuse the factorization and only densify one batch of right-hand sides at a time.
+        Bbus_fact = factorized(Bbus)
+        Bf = Bf.real[:, noref].tocsr()
+        for i in range(0, Bf.shape[0], 32):
+            batch = slice(i, i + 32)
+            H[ix_(rows[batch], noslack)] = Bbus_fact(Bf[batch].toarray().T).T
     else:
-        Bbus, Bf, *_ = makeBdc(bus, branch)
-        Bbus, Bf = np.real(Bbus.toarray()), np.real(Bf.toarray())
-        if result_side == 1:
-            Bf *= -1
-        if branch_id is not None:
-            if reduced:
-                H[:, noslack] = solve(Bbus[ix_(noslack, noref)].T, Bf[ix_(branch_id, noref)].T).T
-            else:
-                H[ix_(branch_id, noslack)] = solve(Bbus[ix_(noslack, noref)].T, Bf[ix_(branch_id, noref)].T).T
-        else:
-            H[:, noslack] = solve(Bbus[ix_(noslack, noref)].T, Bf[:, noref].T).T
+        solver = spsolve if using_sparse_solver else solve
+        H[ix_(rows, noslack)] = solver(Bbus, Bf.real.toarray()[:, noref].T).T
 
     ## distribute slack, if requested
     if not isscalar(slack):
