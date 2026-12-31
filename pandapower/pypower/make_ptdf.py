@@ -14,7 +14,7 @@ import numpy as np
 from numpy import arange, dot, isscalar, ix_, zeros
 from numpy import flatnonzero as find
 from numpy.linalg import solve
-from scipy.sparse.linalg import factorized, spsolve
+from scipy.sparse.linalg import splu, spsolve
 
 from .idx_bus import BUS_I, BUS_TYPE, REF
 from .make_b_dc import makeBdc
@@ -61,34 +61,34 @@ def makePTDF(
 
     nb = bus.shape[0]
     nbr = branch.shape[0]
-    noref = slice(1, None)  ## use bus 1 for voltage angle reference
+    noref = slice(1, None)  # use the first bus as the voltage angle reference
     noslack = find(arange(nb) != slack_bus)
 
     ## check that bus numbers are equal to indices to bus (one set of bus numbers)
     if any(bus[:, BUS_I] != arange(nb)):
         stderr.write("makePTDF: buses must be numbered consecutively")
 
-    Bbus, Bf, *_ = makeBdc(bus, branch, return_csr=not using_sparse_solver)
-    # Select the monitored branches while Bf is still sparse.
+    b_bus, b_branch, *_ = makeBdc(bus, branch, return_csr=not using_sparse_solver)
+    # Select the monitored branches while b_branch is still sparse.
     if branch_id is not None:
-        Bf = Bf[branch_id, :]
+        b_branch = b_branch[branch_id, :]
     if result_side == 1:
-        Bf *= -1
+        b_branch *= -1
 
-    H = zeros((Bf.shape[0] if reduced else nbr, nb))
-    rows = arange(Bf.shape[0]) if branch_id is None or reduced else ix_(branch_id)[0]
-    Bbus = Bbus.real if using_sparse_solver else Bbus.real.toarray()
-    Bbus = Bbus[noslack, noref].T
+    H = zeros((b_branch.shape[0] if reduced else nbr, nb))
+    rows = arange(b_branch.shape[0]) if branch_id is None or reduced else ix_(branch_id)[0]
+    b_bus = b_bus.real if using_sparse_solver else b_bus.real.toarray()
+    b_bus = b_bus[noslack, noref].T
     if using_sparse_solver and nbr >= 2000:
-        # Reuse the factorization and only densify one batch of right-hand sides at a time.
-        Bbus_fact = factorized(Bbus)
-        Bf = Bf.real[:, noref].tocsr()
-        for i in range(0, Bf.shape[0], 32):
+        # SuperLU accepts multiple right-hand sides even when factorized() would select UMFPACK.
+        bus_lu = splu(b_bus.tocsc())
+        b_branch = b_branch.real[:, noref].tocsr()
+        for i in range(0, b_branch.shape[0], 32):
             batch = slice(i, i + 32)
-            H[ix_(rows[batch], noslack)] = Bbus_fact(Bf[batch].toarray().T).T
+            H[ix_(rows[batch], noslack)] = bus_lu.solve(b_branch[batch].toarray().T).T
     else:
         solver = spsolve if using_sparse_solver else solve
-        H[ix_(rows, noslack)] = solver(Bbus, Bf.real.toarray()[:, noref].T).T
+        H[ix_(rows, noslack)] = solver(b_bus, b_branch.real.toarray()[:, noref].T).T
 
     ## distribute slack, if requested
     if not isscalar(slack):
