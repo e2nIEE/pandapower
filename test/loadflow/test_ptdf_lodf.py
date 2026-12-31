@@ -3,6 +3,7 @@
 
 import numpy as np
 import pytest
+from scipy.sparse import csc_matrix, csr_matrix
 
 from pandapower.networks.power_system_test_cases import case9, case30, case9241pegase
 from pandapower.pd2ppc import _pd2ppc
@@ -38,6 +39,37 @@ def test_PTDF():
         raise AssertionError("Reduced PTDF has wrong dimension")
     if ptdf_reduced_sparse.shape != (15, ppci["bus"].shape[0]):
         raise AssertionError("Sparse reduced PTDF has wrong dimension")
+    np.testing.assert_allclose(ptdf_reduced, ptdf[:15], rtol=0, atol=1e-12)
+    np.testing.assert_allclose(ptdf_reduced_sparse, ptdf[:15], rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("reduced", [True, False])
+def test_PTDF_branch_subset(monkeypatch, reduced):
+    net = case30()
+    rundcpp(net)
+    _, ppci = _pd2ppc(net)
+    # Parallel copies exercise the large-network solver on a small bus matrix.
+    branch = np.tile(ppci["branch"], (50, 1))
+    args = ppci["baseMVA"], ppci["bus"], branch
+    full = makePTDF(*args, slack=2)
+    # A non-contiguous selection with one row in the last batch.
+    branch_id = np.linspace(len(branch) - 1, 0, 33, dtype=int)
+
+    for matrix in (csc_matrix, csr_matrix):
+
+        def check_batch_size(self, *args, toarray=matrix.toarray, **kwargs):
+            assert self.shape[0] <= 32
+            return toarray(self, *args, **kwargs)
+
+        monkeypatch.setattr(matrix, "toarray", check_batch_size)
+
+    actual = makePTDF(*args, slack=2, result_side=1, using_sparse_solver=True, branch_id=branch_id, reduced=reduced)
+    if reduced:
+        expected = -full[branch_id]
+    else:
+        expected = np.zeros_like(full)
+        expected[branch_id] = -full[branch_id]
+    np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-12)
 
 
 def test_PTDF_large():
