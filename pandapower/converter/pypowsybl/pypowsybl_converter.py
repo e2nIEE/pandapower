@@ -39,6 +39,7 @@ from pandapower.create import (
     create_impedance,
     create_line_from_parameters,
     create_load,
+    create_shunt,
     create_switch,
     create_transformer3w_from_parameters,
     create_transformer_from_parameters,
@@ -175,6 +176,7 @@ class PyPowSyBlConverter(
         self._create_2_windings_transformers(elements_map, bus_id_to_bus_names)
         self._create_3_windings_transformers(elements_map, bus_id_to_bus_names)
         self._create_loads(elements_map, bus_id_to_bus_names)
+        self._create_shunts(elements_map, bus_id_to_bus_names)
         self._create_switches(elements_map, bus_id_to_bus_names)
 
         json_filename = self._export_to_json(filename)
@@ -1127,6 +1129,30 @@ class PyPowSyBlConverter(
                 p_mw=self._to_float(row.get("p0"), self.default_active_power_mw),
                 q_mvar=self._to_float(row.get("q0"), self.default_reactive_power_mvar),
                 name=load_id,
+                in_service=self._to_bool(row.get("connected"), True),
+            )
+
+    def _create_shunts(self, elements_map, bus_id_to_bus_names) -> None:
+        """Import the effective admittance at the current section count as a fixed shunt."""
+        shunts = self.pyp_net.get_shunt_compensators(all_attributes=True)
+        for shunt_id, row in shunts.iterrows():
+            # A disconnected terminal may have no calculated bus.
+            bus = self._get_pp_bus_idx(elements_map, bus_id_to_bus_names, row.get("bus_breaker_bus_id"))
+            if bus is None and not self._is_missing(row.get("bus_id")):
+                bus = self._get_pp_bus_idx(elements_map, bus_id_to_bus_names, row["bus_id"])
+            if bus is None:
+                continue
+
+            # g and b already include the active sections. At nominal voltage
+            # pandapower uses the load convention S = V² * (g - jb).
+            vn_kv = self._get_bus_vn_kv(bus)
+            create_shunt(
+                self.pandap_net,
+                bus=bus,
+                name=shunt_id,
+                vn_kv=vn_kv,
+                p_mw=vn_kv**2 * self._to_float(row.get("g"), self.default_admittance_s),
+                q_mvar=-(vn_kv**2) * self._to_float(row.get("b"), self.default_admittance_s),
                 in_service=self._to_bool(row.get("connected"), True),
             )
 
