@@ -109,6 +109,15 @@ def test_selected_lodf(monkeypatch, branch_type):
         pd.testing.assert_frame_equal(frame, expected[key].loc[:, outages], atol=1e-8, rtol=1e-8)
 
 
+def test_lodf_random_verify_without_outage_type():
+    net = case14()
+    expected = run_lodf(net, outage_branch_type=None, distributed_slack=False)
+    result = run_lodf(net, outage_branch_type=None, distributed_slack=False, random_verify=True)
+    assert result.keys() == expected.keys()
+    for key, frame in result.items():
+        pd.testing.assert_frame_equal(frame, expected[key])
+
+
 def test_selected_lodf_invalid_outage():
     net = case9()
     # Line 0 is the only connection to the slack bus.
