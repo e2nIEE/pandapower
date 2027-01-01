@@ -69,10 +69,8 @@ def _get_lodf_direct(
     if lodf is None:
         lodf = _get_lodf_from_ptdf(net, outage_branch_type, outage_branch_ix, using_sparse_solver, branch_dict, reduced)
 
-    # Verify with random selection of branches
-    if random_verify and outage_branch_ix.size >= 3:
-        # Skip test if too few elements are calculated
-        # Select three random branches and verify against perturb method
+    # Random verification samples three indices from a single outage table.
+    if random_verify and outage_branch_type is not None and outage_branch_ix is not None and outage_branch_ix.size >= 3:
         rng = np.random.default_rng()
         verify_branch_ix = rng.choice(a=outage_branch_ix, size=3, replace=False)
         verify_lodf(
