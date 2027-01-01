@@ -20,7 +20,7 @@ def test_ieee14_shunt_from_xiidm(tmp_path):
     assert len(net.shunt) == 1
     shunt = net.shunt.iloc[0]
     assert net.bus.at[shunt.bus, "name"] == "B9"
-    assert shunt["name"] == network.get_shunt_compensators().index[0]
+    assert shunt["name"] == network.get_shunt_compensators(attributes=["b"]).index[0]
     assert shunt.in_service
     assert shunt.p_mw == pytest.approx(0)
     assert shunt.q_mvar * shunt.step == pytest.approx(-19)
