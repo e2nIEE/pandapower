@@ -1134,9 +1134,7 @@ class PyPowSyBlConverter(
 
     def _create_shunts(self, elements_map, bus_id_to_bus_names) -> None:
         """Import the effective admittance at the current section count as a fixed shunt."""
-        shunts = self.pyp_net.get_shunt_compensators(
-            attributes=["bus_breaker_bus_id", "bus_id", "connected", "g", "b"]
-        )
+        shunts = self.pyp_net.get_shunt_compensators(attributes=["bus_breaker_bus_id", "bus_id", "connected", "g", "b"])
         for shunt_id, row in shunts.iterrows():
             # A disconnected terminal may have no calculated bus.
             bus = self._get_pp_bus_idx(elements_map, bus_id_to_bus_names, row.get("bus_breaker_bus_id"))
