@@ -3,6 +3,7 @@ Change Log
 
 [upcoming 4.0.0] - 2026-..-..
 -------------------------------
+- [CHANGED] Sparse ``run_lodf`` and ``run_lodf_dc_n1`` compute only the requested outage columns on single-reference AC networks when ``outage_branch_ix`` is given without ``branch_dict``
 - [FIXED] ``run_contingency`` records the outage that produced the maximum loading and uses ``None`` and ``-1`` when no N-1 loading was observed (#3388)
 - [FIXED] typos in the documentation
 - [FIXED] typos in comments and docstrings

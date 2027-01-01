@@ -8,9 +8,11 @@ import pandas as pd
 import pytest
 
 from pandapower.control import ConstControl
+from pandapower.create import create_impedance
 from pandapower.network import pandapowerNet
 from pandapower.networks.create_examples import example_multivoltage
 from pandapower.networks.power_system_test_cases import (
+    case9,
     case14,
     case30,
     case118,
@@ -19,7 +21,7 @@ from pandapower.networks.power_system_test_cases import (
     case2869pegase,
 )
 from pandapower.run import rundcpp
-from pandapower.sensitivity.lodf import run_lodf, verify_dc_n1_with_lodf
+from pandapower.sensitivity.lodf import run_lodf, run_lodf_dc_n1, verify_dc_n1_with_lodf
 from pandapower.sensitivity.psdf import run_psdf
 from pandapower.sensitivity.ptdf import run_ptdf, run_ptdf_dc_profile
 from pandapower.timeseries import DFData, OutputWriter, run_timeseries
@@ -85,6 +87,61 @@ def test_lodf(net_in):
     )
     lodf_comp_df["delta"] = lodf_comp_df["matrix"] - lodf_comp_df["perturb"]
     assert np.allclose(lodf_comp_df["matrix"].to_numpy(), lodf_comp_df["perturb"].to_numpy())
+
+
+@pytest.mark.parametrize("branch_type", ["line", "trafo", "impedance"])
+def test_selected_lodf(monkeypatch, branch_type):
+    net = case118()
+    create_impedance(net, 0, 2, rft_pu=0.01, xft_pu=0.1, sn_mva=100)
+    net.line.index = net.line.index * 2 + 10
+    net.line.loc[20, "in_service"] = False
+    expected = run_lodf(net, branch_type, distributed_slack=False)
+    # Include a disconnected line, nonconsecutive labels and more than one block of outages.
+    outages = net[branch_type].index[:40][::-1].to_numpy()
+
+    def unexpected_ptdf(*args, **kwargs):
+        pytest.fail("Explicit outages should not require the full PTDF")
+
+    monkeypatch.setattr("pandapower.sensitivity.lodf._make_ptdf_ppci", unexpected_ptdf)
+    result = run_lodf(net, branch_type, outages, distributed_slack=False)
+    assert result.keys() == expected.keys()
+    for key, frame in result.items():
+        pd.testing.assert_frame_equal(frame, expected[key].loc[:, outages], atol=1e-8, rtol=1e-8)
+
+
+def test_lodf_random_verify_without_outage_type():
+    net = case14()
+    expected = run_lodf(net, outage_branch_type=None, distributed_slack=False)
+    result = run_lodf(net, outage_branch_type=None, distributed_slack=False, random_verify=True)
+    assert result.keys() == expected.keys()
+    for key, frame in result.items():
+        pd.testing.assert_frame_equal(frame, expected[key])
+
+
+def test_selected_lodf_invalid_outage():
+    net = case9()
+    # Line 0 is the only connection to the slack bus.
+    lodf = run_lodf(net, "line", [0, 1], distributed_slack=False)[("line", "line")]
+    assert lodf[0].isna().all()
+    assert lodf.at[1, 1] == -1.0
+    with pytest.raises(UserWarning, match="not allowed to outage"):
+        run_lodf(net, "line", 0, distributed_slack=False)
+    net.line.loc[5, "in_service"] = False
+    with pytest.raises(UserWarning, match="not allowed to outage"):
+        run_lodf(net, "line", 5, distributed_slack=False)
+    with pytest.raises(KeyError):
+        run_lodf(net, "line", -1, distributed_slack=False)
+
+
+def test_selected_lodf_dc_n1():
+    net = case14()
+    predicted = run_lodf_dc_n1(net, "line", [2, 0], distributed_slack=False)
+    for outage in (2, 0):
+        net.line.at[outage, "in_service"] = False
+        rundcpp(net)
+        for (table, column), flows in predicted.items():
+            np.testing.assert_allclose(flows[outage], net[table][column], atol=1e-8)
+        net.line.at[outage, "in_service"] = True
 
 
 def test_random_outage_of_element():

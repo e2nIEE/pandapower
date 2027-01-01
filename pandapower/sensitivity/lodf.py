@@ -15,9 +15,11 @@ from itertools import product
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
+from scipy.sparse.linalg import splu
 
 from pandapower.create import create_load
 from pandapower.network import pandapowerNet
+from pandapower.pypower.make_b_dc import calc_b_from_branch
 from pandapower.pypower.make_lodf import makeLODF
 from pandapower.run import rundcpp
 from pandapower.sensitivity.ptdf import _get_ptdf_perturb, _make_ptdf_ppci
@@ -52,6 +54,104 @@ def _get_lodf_direct(
         logger.warning("Calculating lodf for large network, switched to sparse solver!")
         using_sparse_solver = True
 
+    selected = outage_branch_ix is not None
+    if outage_branch_type is not None:
+        outage_branch_ix = _get_outage_branch_ix(net, outage_branch_type, outage_branch_ix)
+
+    lodf = None
+    if (
+        selected
+        and using_sparse_solver
+        and branch_dict is None
+        and outage_branch_type in ("line", "trafo", "impedance")
+    ):
+        lodf = _get_selected_lodf(net, outage_branch_type, outage_branch_ix)
+    if lodf is None:
+        lodf = _get_lodf_from_ptdf(net, outage_branch_type, outage_branch_ix, using_sparse_solver, branch_dict, reduced)
+
+    # Random verification samples three indices from a single outage table.
+    if random_verify and outage_branch_type is not None and outage_branch_ix is not None and outage_branch_ix.size >= 3:
+        rng = np.random.default_rng()
+        verify_branch_ix = rng.choice(a=outage_branch_ix, size=3, replace=False)
+        verify_lodf(
+            net,
+            outage_branch_type=outage_branch_type,
+            outage_branch_ix=verify_branch_ix,
+            lodf={key: data.loc[:, verify_branch_ix] for key, data in lodf.items()},
+        )
+    return lodf
+
+
+def _bridge_branch_mask(ptdf_ppci: np.ndarray) -> np.ndarray:
+    return np.any(np.isclose(np.abs(ptdf_ppci), 1, atol=1e-8), axis=1) | np.all(
+        np.isclose(np.nan_to_num(ptdf_ppci), 0, atol=1e-8), axis=1
+    )
+
+
+def _get_selected_lodf(net: pandapowerNet, outage_branch_type: str, outage_branch_ix: np.ndarray) -> dict | None:
+    """Use the DC power flow matrices for explicit outages on a single-reference AC network."""
+    if not net.bus_dc.empty or net.ext_grid.in_service.sum() + (net.gen.slack & net.gen.in_service).sum() != 1:
+        return None
+
+    rundcpp(net)
+    internal = net._ppc["internal"]
+    if len(internal["ref"]) != 1:
+        return None
+
+    lookups = {
+        name: rows for name in ("line", "trafo", "impedance") if (rows := _get_branch_lookup(net, name)) is not None
+    }
+    lookups.update(_get_trafo3w_lookup(net) or {})
+    positions = net[outage_branch_type].index.get_indexer(outage_branch_ix)
+    if np.any(positions < 0):
+        raise KeyError(outage_branch_ix[positions < 0])
+    outages = lookups[outage_branch_type][positions]
+    columns = _solve_lodf_columns(internal, outages)
+    results = {(name, outage_branch_type): columns[rows] for name, rows in lookups.items()}
+    return _lodf_pp_np_to_df(net, results, outage_branch_type, outage_branch_ix)
+
+
+def _solve_lodf_columns(internal: dict, outages: np.ndarray) -> np.ndarray:
+    """Solve for a unit transfer between the endpoints of each requested in-service branch."""
+    # The extra row maps disconnected monitored branches (lookup -1) to NaN.
+    result = np.full((internal["Bf"].shape[0] + 1, len(outages)), DISCONNECTED_PADDING_VALUE)
+    active = np.flatnonzero(outages >= 0)
+    keep = np.arange(internal["Bbus"].shape[0]) != internal["ref"][0]
+    if not active.size or not keep.any():
+        return result
+
+    lu = splu(internal["Bbus"][keep][:, keep].tocsc())
+    bf = internal["Bf"][:, keep]
+    cft = internal["Cft"][:, keep]
+    # Factor once and bound the dense right-hand sides even for long outage lists.
+    block_size = 32
+    for start in range(0, len(active), block_size):
+        stop = start + block_size
+        cols = active[start:stop]
+        ids = outages[cols]
+        angles = lu.solve(cft[ids].toarray().T)
+        transfer = bf @ angles
+        # Bbus is symmetric, so scaling each solution by its branch susceptance
+        # also gives the corresponding PTDF row for the existing bridge test.
+        b = calc_b_from_branch(internal["branch"][ids], len(ids))
+        bridges = _bridge_branch_mask(angles.T * b[:, None])
+        own = (ids, np.arange(len(ids)))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            transfer /= 1.0 - transfer[own]
+        transfer[own] = -1.0
+        transfer[:, bridges] = np.nan
+        result[:-1, cols] = transfer
+    return result
+
+
+def _get_lodf_from_ptdf(
+    net: pandapowerNet,
+    outage_branch_type: str,
+    outage_branch_ix,
+    using_sparse_solver: bool,
+    branch_dict: dict[str, list[int] | None] | None,
+    reduced: bool,
+) -> dict:
     # If branch_dict not None compute list of ppci branch indices and its branch type intervals as lookup
     branch_ppci_lookup: dict | None = None
     branch_id: list | None = None
@@ -67,9 +167,7 @@ def _get_lodf_direct(
     # Set super small value to 0 for better numerical stability
     ptdf_ppci[np.isclose(ptdf_ppci, 0, atol=1e-10)] = 0
     # Identify bridge branches not allowed to outage
-    bridge_branch_mask = np.any(np.isclose(np.abs(ptdf_ppci), 1, atol=1e-8), axis=1) | np.all(
-        np.isclose(np.nan_to_num(ptdf_ppci), 0, atol=1e-8), axis=1
-    )
+    bridge_branch_mask = _bridge_branch_mask(ptdf_ppci)
 
     # Create lodf ppci with ptdf ppci
     if reduced:
@@ -98,24 +196,10 @@ def _get_lodf_direct(
 
     # Select only required data points according to the outage_branch_type
     if outage_branch_type is not None:
-        outage_branch_ix = _get_outage_branch_ix(net, outage_branch_type, outage_branch_ix)
         if reduced:
             lodf = {key: value for key, value in lodf.items() if key[1] == outage_branch_type}
         else:
             lodf = {key: value.loc[:, outage_branch_ix] for key, value in lodf.items() if key[1] == outage_branch_type}
-
-    # Verify with random selection of branches
-    if random_verify and outage_branch_ix.size >= 3:
-        # Skip test if too few elements are calculated
-        # Select three random branches and verify against perturb method
-        rng = np.random.default_rng()
-        verify_branch_ix = rng.choice(a=outage_branch_ix, size=3, replace=False)
-        verify_lodf(
-            net,
-            outage_branch_type=outage_branch_type,
-            outage_branch_ix=verify_branch_ix,
-            lodf={key: data.loc[:, verify_branch_ix] for key, data in lodf.items()},
-        )
     return lodf
 
 
@@ -411,13 +495,13 @@ def run_lodf(
         net: A pandapower network
         outage_branch_type: The name of the type of the outage branch ("line", "trafo", "impedance")
         outage_branch_ix: The pandapower index of the outage branch (int/list/np.ndarray), if None then all branches
-            will be used (except bridge branch and very low loading branch)
+            will be used (except bridge branch and very low loading branch). With a single slack on an AC network,
+            the sparse direct method solves only for the requested outages when branch_dict is None.
         distributed_slack: Only passed to the DC power flows of the perturb method, where it currently has no effect,
             since rundcpp does not support a distributed slack. The LODF does not depend on the slack, since an outage
             does not change the injections. The direct method logs a warning if this is True, so pass False with
             perturb=False.
-        perturb: Set True to use the perturb version (brute-force) which is faster for calculating only a few elements
-            on large networks, if a lot of elements required please set to False
+        perturb: Set True to run a separate DC power flow for each outage.
         using_sparse_solver: Select whether sparse linear system should be used (more efficient for large network)
         random_verify: Set to True to check the direct version against perturb version with 3 randomly selected elements
         branch_dict: dictionary with keys "line", "trafo", "impedance", "trafo3w"; if not None the computation is
@@ -613,8 +697,7 @@ def run_lodf_dc_n1(
             currently has no effect, since rundcpp does not support a distributed slack: with several slack elements,
             all of them act as fixed voltage angle references. The direct method takes the base case flows from the same
             DC power flow, and the LODF does not depend on the slack, so both methods give the same flows.
-        perturb: Set True to use the perturb version (brute-force) which is faster for calculating only a few elements
-            on large networks, if a lot of elements required please set to False
+        perturb: Set True to run a separate DC power flow for each outage.
         lodf: precomputed load matrices in dictionary, if None it will be calculated internally
 
     Returns:
