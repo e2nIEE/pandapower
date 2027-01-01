@@ -24,6 +24,9 @@ def from_pypowsybl(
     """
     Convert net data stored as a powsybl XIIDM file to a pandapower net.
 
+    Shunt compensators are imported as fixed admittances at the source section count.
+    Switching curves and voltage regulation are not reproduced.
+
     Parameters:
         pypowsybl_file: Path to the powsybl ``.xiidm`` file containing the grid data.
         log_static_comparison: Whether static transfer comparison tables are logged.
